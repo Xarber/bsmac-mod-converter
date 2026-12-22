@@ -10,7 +10,8 @@
     ],
     "framework": "Python 3.12, C# netstandard2.1, Swift Metal",
     "platforms": [
-      "macos-arm64"
+      "macos-arm64",
+      "windows"
     ],
     "hosting": "none-local-tool"
   },
@@ -21,7 +22,9 @@
     "watch": "implemented",
     "vivifyAutomaticPreparation": "implemented-runtime-pending",
     "looseEquipmentAutomaticPreparation": "implemented-runtime-pending",
-    "nativeGameplay": "pending"
+    "nativeGameplay": "pending",
+    "windowsPcPlugins": "implemented-runtime-pending",
+    "metalConversionPlatform": "macos-arm64"
   },
   "distribution": {
     "visibility": "public",

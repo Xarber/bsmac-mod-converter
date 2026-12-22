@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Content-addressed conversion and conservative discovery of new assets."""
 import hashlib
-import fcntl
 import importlib.metadata
 import json
 import shutil
@@ -64,6 +63,9 @@ def verify_bundle(original, converted, *, experimental=False):
     return shaders
 
 def convert(source, backend, cache, *, experimental=False, timeout=900):
+    # Only the Mac conversion path needs POSIX file locking.
+    import fcntl
+
     source, backend, cache = Path(source).resolve(), Path(backend).resolve(), Path(cache).resolve()
     source_hash = sha256(source)
     key = cache_key(source, backend) + ('-experimental' if experimental else '')

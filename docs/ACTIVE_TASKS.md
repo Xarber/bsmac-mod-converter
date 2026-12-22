@@ -132,3 +132,12 @@ T57 — Replay names in X-Center ID. The current Beat Saber service only uploads
 T58 — Player Backup editable cloud metadata. Added upload flags, backfill for tracked Browseable snapshots, a persistent per-account file ID and digest index, and hash-checked display labels/downloads. Backend rename and replacement regression tests run locally. Standalone replay uploader is absent.
 
 T59 — Added a cancellable Sync cloud backups action. It refreshes cloud metadata and Editable flags, uploads missing local snapshots by digest, and reports conflicts. The updated backend is deployed. Signed-in sync and dashboard rename still need live verification.
+
+## Rendering and PC mod compatibility follow-up, 2026-12-22
+
+| ID | Priority and request | State | Dependencies, evidence and next action |
+| --- | --- | --- | --- |
+| T60 | High. Improve Vivify Metal rendering including magenta materials, camera depth and bloom. Continues T13–T16. | In Progress | 13 checked map pairs at a763d37. Four saved sessions identify unsupported Roystan/Grass. Compare active variants and PC settings with the replayer, implement stage conversion, validate original and derivative pairs, compile and link on Metal, update the local worker and registrations with rollback. User owns gameplay launches. |
+| T61 | High. Support Windows for the authored PC mods. | In Progress | Inspect the three IPA entry points and keyboard, paths, backup, runtime and installation. Add repeatable Windows checks and documentation. No game code or assets in Git. Native PCVR visual checks require Windows. |
+
+Plan and gates apply to UADS-DATA-001/002, SEC-001/002, QA-001/002, DOC-001 and GIT-001/002. Keep testing isolated from releases. Complete source, safety tests and documentation before application builds. Rendering and Windows tests may run independently. Do not edit AGENTS.md or launch the game.

@@ -1,9 +1,9 @@
 # Multiplayer cosmetics and desktop keyboard
 
-Multiplayer Cosmetics targets the PC build of Beat Saber 1.40.8 running in MoltenVR. It adds renderers only to the local client's representations of other players. It sends no cosmetic data to the server.
+Multiplayer Cosmetics targets the PC build of Beat Saber 1.40.8 on Windows and in MoltenVR. It adds renderers only to the local client's representations of other players. It sends no cosmetic data to the server.
 
 - Sabers use mesh renderers from the local CustomSabersLite selection when the local model is present. Gameplay tracking and stock trails remain managed by the game.
-- Colored remote blocks use the selected CustomNotes arrow or dot mesh for their color. Bombs and slider-specific substitutions are outside the current implementation.
+- Colored remote blocks use the selected CustomNotes arrow or dot mesh for their color. Bombs use the selected pack when available. Slider-specific substitutions remain separate.
 - Remote walls use the selected CustomWalls material, optional overlay and optional replacement mesh. The original wall is restored when its gameplay object returns to the pool. Custom wall shaders may differ from stock clipping and effects.
 - While the game window has desktop focus and its keyboard is open, normal characters and Backspace go to the most recently enabled supported keyboard. Use the existing VR buttons to submit or cancel. Built-in keyboards and BSML modal keyboards have separate input adapters. No OS-wide keyboard access is used.
 
@@ -22,3 +22,5 @@ Version 0.2 adds separate saved toggles under Mod Settings → Multiplayer Cosme
 For Windows PCVR 1.40.8, install BSIPA and Beat Saber Markup Language 1.12.5 or a compatible version. Replace `Plugins/MultiplayerCosmetics.dll` next to `Beat Saber.exe`. Keep the matching cosmetics mods for the models you want to use. CustomSabersLite is now captured at its own initialization hook as well as the game container hook. Windows playback and settings persistence still need a live retest.
 
 Version 0.3 adds separate saved switches for remote blocks, bombs, sabers, and walls under Mod Settings → Multiplayer Cosmetics. The overall cosmetics switch still controls all four. A remote bomb uses the selected CustomNotes pack's bomb prefab when available and retains its authored colors. Packs without a bomb model retain the stock bomb.
+
+See [Windows setup](windows-plugins.md) for verified staging and the installer.

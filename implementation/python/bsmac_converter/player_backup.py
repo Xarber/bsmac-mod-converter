@@ -162,8 +162,8 @@ def launcher_environment(inherited):
     """Start the MoltenVR engine outside the old game's injector state."""
     return {
         key: value for key, value in inherited.items()
-        if not key.startswith(("DOORSTOP_", "DYLD_", "_PYI_"))
-        and key not in {"MONO_PATH", "MONO_ENV_OPTIONS", "PYTHONHOME", "PYTHONPATH", "PYINSTALLER_RESET_ENVIRONMENT"}
+        if not key.upper().startswith(("DOORSTOP_", "DYLD_", "_PYI_"))
+        and key.upper() not in {"MONO_PATH", "MONO_ENV_OPTIONS", "PYTHONHOME", "PYTHONPATH", "PYINSTALLER_RESET_ENVIRONMENT"}
     }
 
 
@@ -202,12 +202,12 @@ def main(argv=None):
         staged = Path(directory) / "status"
 
         def record(message):
-            staged.write_text(message + "\n")
+            staged.write_text(message + "\n", encoding="utf-8")
             os.replace(staged, args.result_file)
 
         fd = os.open(args.result_file.with_suffix(".log"),
                      os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as log, redirect_stdout(log), redirect_stderr(log):
+        with os.fdopen(fd, "w", encoding="utf-8", errors="backslashreplace") as log, redirect_stdout(log), redirect_stderr(log):
             record("Restore in progress")
             try:
                 run(args, parser)

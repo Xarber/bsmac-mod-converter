@@ -54,3 +54,5 @@ New in-game backups have separate dated snapshot IDs. Existing version-only back
 Delete confirmation stays in the selected backup row. Backup feedback stays beside the backup action and list feedback stays below the list.
 
 **Clear local backups** moves local ZIPs into a recoverable folder under `player-sync/cleared-backups` after confirmation. It leaves the user's cloud Files alone. After clearing, entries in personal Files show **Download**.
+
+For all three first-party plug-ins see [Windows PCVR installation](windows-plugins.md).

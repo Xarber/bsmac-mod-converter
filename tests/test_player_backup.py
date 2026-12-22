@@ -132,6 +132,7 @@ def test_restore_worker_restores_avatar_after_game_exits(tmp_path, monkeypatch):
         raise ProcessLookupError
 
     monkeypatch.setattr("bsmac_converter.player_backup.os.kill", exited)
+    monkeypatch.setattr("bsmac_converter.player_backup.wait_windows", lambda pid: None)
     monkeypatch.setattr("bsmac_converter.player_backup.require_closed", lambda: None)
     main([str(tmp_path), str(player), str(backup), "--include", "player", "--after-pid",
           "12345", "--restore", "--apply", "--result-file", str(result)])
@@ -196,3 +197,53 @@ def test_windows_wait_does_not_terminate_process():
     with subprocess.Popen([sys.executable, "-c", "import time; time.sleep(0.3)"]) as child:
         wait_windows(child.pid)
         assert child.wait(timeout=2) == 0
+
+
+def test_windows_backup_modules_do_not_import_posix_locks():
+    import subprocess
+    import sys
+
+    subprocess.run([sys.executable, "-c", """
+import sys
+sys.modules['fcntl'] = None
+from bsmac_converter import player_backup, player_exports, backup_downloads, backup_sync
+assert player_backup.launcher_environment({'Doorstop_Initialized': '1', 'Path': 'tools'}) == {'Path': 'tools'}
+"""], check=True)
+
+
+def test_windows_worker_restart_after_restore(tmp_path, monkeypatch):
+    import bsmac_converter.player_backup as worker
+
+    game = tmp_path / "PC VR – 日本語"
+    (game / "Beat Saber_Data/Managed").mkdir(parents=True)
+    (game / "Beat Saber.exe").touch()
+    (game / "BeatSaberVersion.txt").write_text("1.40.8")
+    player = tmp_path / "LocalLow"
+    player.mkdir()
+    save = player / "PlayerData.dat"
+    save.write_bytes(b"old")
+    backup = worker.create(game, player, tmp_path / "saved")
+    save.write_bytes(b"new")
+    operations = []
+    monkeypatch.setattr(worker, "wait_windows", lambda pid: operations.append(("wait", pid)))
+    monkeypatch.setattr(worker, "ensure_closed", lambda *_: operations.append("closed"))
+    monkeypatch.setattr(worker.subprocess, "DETACHED_PROCESS", 8, raising=False)
+    monkeypatch.setattr(worker.subprocess, "CREATE_NEW_PROCESS_GROUP", 512, raising=False)
+    monkeypatch.setattr(worker.subprocess, "Popen", lambda command, **kw:
+                        operations.append((command, kw["cwd"], kw["creationflags"], save.read_bytes())))
+    monkeypatch.setattr(worker.os, "kill", lambda *args: (_ for _ in ()).throw(ProcessLookupError))
+    status = tmp_path / "restore-result.txt"
+    worker.main([str(game), str(player), str(backup), "--include", "player", "--after-pid",
+                 "12345", "--restore", "--apply", "--result-file", str(status), "--relaunch"])
+    assert operations[-3:] == ["closed", "closed", ([str(game / "Beat Saber.exe")], game, 520, b"old")]
+    if worker.os.name == "nt":
+        assert operations[0] == ("wait", 12345)
+    assert status.read_text(encoding="utf-8").startswith("Restore finished")
+
+
+@pytest.mark.skipif(__import__("os").name != "nt", reason="Windows path validation")
+@pytest.mark.parametrize("name", ["CON.json", "aux/config.ini", "x:stream", "file. ", "dir/../x", "NUL"])
+def test_windows_unsafe_config_path(name):
+    from bsmac_converter.backup_platform import safe_relative
+
+    assert not safe_relative(name)

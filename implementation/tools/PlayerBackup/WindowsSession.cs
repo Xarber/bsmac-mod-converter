@@ -8,6 +8,17 @@ namespace PlayerBackup {
         static bool IsWindows => RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
         static string WindowsSessionPath => Path.Combine(Root, "player-sync", "session.dpapi");
 
+        static void SaveWindowsSession(byte[] bytes) {
+            var destination = WindowsSessionPath;
+            Directory.CreateDirectory(Path.GetDirectoryName(destination));
+            var temp = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try {
+                File.WriteAllBytes(temp, ProtectWindows(bytes, false));
+                if (File.Exists(destination)) File.Replace(temp, destination, null);
+                else File.Move(temp, destination);
+            } finally { if (File.Exists(temp)) File.Delete(temp); }
+        }
+
         [StructLayout(LayoutKind.Sequential)]
         struct Blob { public int Size; public IntPtr Data; }
 

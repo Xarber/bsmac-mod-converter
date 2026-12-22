@@ -50,3 +50,6 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -e . pytest
       - run: python -m pytest tests/test_player_backup.py -q
+      - name: Check DPAPI and reversible PC plug-in installation with fixtures
+        shell: pwsh
+        run: ./tests/windows-plugins.ps1

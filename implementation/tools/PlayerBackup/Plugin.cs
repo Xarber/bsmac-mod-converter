@@ -353,10 +353,10 @@ namespace PlayerBackup {
 
         static Process StartWorker(string output, string[] categories, string extra, bool capture = false) {
             var python = WorkerPython;
-            var start = new ProcessStartInfo(python) { UseShellExecute = false,
+            var start = new ProcessStartInfo(python) { UseShellExecute = false, CreateNoWindow = IsWindows,
                 RedirectStandardOutput = capture, RedirectStandardError = capture };
             start.Arguments = string.Join(" ", new[] {
-                "-I", "-m", "bsmac_converter.player_backup", Quote(InstancePath()),
+                "-I", "-X", "utf8", "-m", "bsmac_converter.player_backup", Quote(InstancePath()),
                 Quote(Application.persistentDataPath), Quote(output), extra,
             }.Concat(categories.SelectMany(category => new[] { "--include", category })));
             return Process.Start(start);

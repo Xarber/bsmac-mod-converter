@@ -26,3 +26,5 @@ Repository review covers all first-party source added here, the local legacy con
 - [X-Center ID backup service](features-player-sync-service.md)
 
 - [Install Player Backup and share Beat Saber data](features-player-sharing.md)
+
+- [Windows PC plug-in setup](windows-plugins.md)

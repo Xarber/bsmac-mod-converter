@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Build a checked allowlist without changing map metadata or original files."""
 import hashlib
-import fcntl
 import json
 import os
 import re
@@ -74,6 +73,9 @@ def derivative_row(source_key, derivative):
 
 
 def publish_rows(output, updates, *, replace=False):
+    # Only the Mac conversion path needs POSIX file locking.
+    import fcntl
+
     output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.with_suffix('.lock').open('a') as lock:

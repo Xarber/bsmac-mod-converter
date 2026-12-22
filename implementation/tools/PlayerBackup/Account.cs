@@ -127,7 +127,7 @@ namespace PlayerBackup {
 
         string CurrentVersion() {
             var version = File.ReadAllText(Path.Combine(InstancePath(), "BeatSaberVersion.txt")).Trim();
-            if (IsWindows && !string.Equals(Application.version, version, StringComparison.Ordinal))
+            if (IsWindows && (version != "1.40.8" || !Regex.IsMatch(Application.version, @"\A1\.40\.8(?:_[0-9]+)?\z")))
                 throw new InvalidOperationException("This Player Backup build is for Beat Saber 1.40.8");
             if (!Regex.IsMatch(version, @"^[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}$"))
                 throw new InvalidOperationException();
@@ -210,8 +210,8 @@ namespace PlayerBackup {
                 if (owner == null) return;
                 var python = WorkerPython;
                 var start = new System.Diagnostics.ProcessStartInfo(python) {
-                    UseShellExecute = false, RedirectStandardOutput = true,
-                    Arguments = "-I -m bsmac_converter.player_exports " + Quote(InstancePath()) +
+                    UseShellExecute = false, CreateNoWindow = IsWindows, RedirectStandardOutput = true,
+                    Arguments = "-I -X utf8 -m bsmac_converter.player_exports " + Quote(InstancePath()) +
                         " " + Quote(Application.persistentDataPath),
                 };
                 string payload;

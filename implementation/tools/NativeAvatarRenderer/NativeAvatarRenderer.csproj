@@ -15,6 +15,6 @@
     <Reference Include="GameplayCore"><HintPath>$(GameResources)/Beat Saber_Data/Managed/GameplayCore.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="BeatSaber.AvatarCore"><HintPath>$(GameResources)/Beat Saber_Data/Managed/BeatSaber.AvatarCore.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="BeatSaber.BeatAvatarAdapter"><HintPath>$(GameResources)/Beat Saber_Data/Managed/BeatSaber.BeatAvatarAdapter.dll</HintPath><Private>false</Private></Reference>
-    <EmbeddedResource Include="manifest.json" LogicalName="NativeAvatarRenderer.manifest.json" />
+    <EmbeddedResource Include="manifest.json" LogicalName="Bsmac.AvatarRendering.manifest.json" />
   </ItemGroup>
 </Project>

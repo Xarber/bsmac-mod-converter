@@ -43,17 +43,17 @@ namespace PlayerBackup {
 
         void SaveSession() {
             if (!persistentSession || !HasSession) return;
-            DeleteSession();
+            if (!IsWindows) DeleteSession();
             byte[] bytes = Encoding.UTF8.GetBytes(session + "\n" + sessionExpiry.Ticks);
             try {
                 if (IsWindows) {
-                    File.WriteAllBytes(WindowsSessionPath, ProtectWindows(bytes, false));
+                    SaveWindowsSession(bytes);
                     return;
                 }
                 if (SecKeychainAddGenericPassword(IntPtr.Zero, (uint)KeychainService.Length, KeychainService,
                     (uint)KeychainAccount.Length, KeychainAccount, (uint)bytes.Length, bytes, IntPtr.Zero) != 0)
                     log.Warn("Could not save the session in Keychain.");
-            } catch (IOException) {
+            } catch (Exception error) when (error is IOException || error is UnauthorizedAccessException) {
                 log.Warn("Could not save the session securely.");
             } finally {
                 Array.Clear(bytes, 0, bytes.Length);
@@ -75,10 +75,14 @@ namespace PlayerBackup {
             int generation = menuGeneration;
             byte[] bytes;
             if (IsWindows) {
-                var saved = new FileInfo(WindowsSessionPath);
-                if (!saved.Exists || saved.Length > 4096) return;
-                try { bytes = ProtectWindows(File.ReadAllBytes(WindowsSessionPath), true); }
-                catch (IOException) { return; }
+                try {
+                    var saved = new FileInfo(WindowsSessionPath);
+                    if (!saved.Exists || saved.Length > 4096) return;
+                    bytes = ProtectWindows(File.ReadAllBytes(WindowsSessionPath), true);
+                } catch (Exception error) when (error is IOException || error is UnauthorizedAccessException) {
+                    SetAccountStatus("Saved sign-in unavailable. Sign in again.");
+                    return;
+                }
             } else {
                 resumingSession = true;
                 SetAccountStatus("Checking saved sign-in… Allow access if macOS asks.");
