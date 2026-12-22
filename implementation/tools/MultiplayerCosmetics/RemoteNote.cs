@@ -14,6 +14,23 @@ namespace MultiplayerCosmetics {
         Animation[] legacyAnimations = Array.Empty<Animation>();
         Animator[] animators = Array.Empty<Animator>();
 
+        Component controller;
+        object data;
+        bool bomb;
+
+        internal void Bind(Component owner, object noteData, bool isBomb) {
+            controller = owner;
+            data = noteData;
+            bomb = isBomb;
+        }
+
+        internal void Refresh(RemoteKind changed) {
+            var kind = bomb ? RemoteKind.Bombs : RemoteKind.Blocks;
+            if ((changed & kind) == 0) return;
+            if (!Plugin.Options.Allows(kind)) Clear();
+            else if (controller != null && data != null) Plugin.ApplyNote(controller, data, bomb);
+        }
+
         internal void Apply(GameObject asset, Transform anchor, float scale, Color? tint, float strength) {
             if (asset != source || container == null || container.transform.parent != anchor) {
                 Clear();
@@ -77,13 +94,19 @@ namespace MultiplayerCosmetics {
         }
 
         void OnDisable() {
+            controller = null;
+            data = null;
+            RestoreStock();
+        }
+
+        void RestoreStock() {
             if (container != null) container.SetActive(false);
             foreach (var renderer in stock)
                 if (renderer != null) renderer.enabled = true;
         }
 
         internal void Clear() {
-            OnDisable();
+            RestoreStock();
             if (container != null) {
                 container.transform.SetParent(null, false);
                 Destroy(container);

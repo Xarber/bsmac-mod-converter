@@ -23,13 +23,14 @@ namespace MultiplayerCosmetics {
             if (windowsKeyboard != null) windowsKeyboard.onTextInput += TextInput;
         }
 
-        bool IsTarget => Plugin.Options.DesktopTyping && Keyboard != null && Application.isFocused &&
+        bool IsTarget => Plugin.Running && Plugin.Options.DesktopTyping && Keyboard != null && Application.isFocused &&
             Visible.Count > 0 && Visible[Visible.Count - 1] == this;
 
         void TextInput(char character) {
             if (IsTarget && !char.IsControl(character)) Receive(character.ToString());
         }
 
+        bool legacyUnavailable;
         void Update() {
             if (Application.platform == RuntimePlatform.WindowsPlayer) {
                 BindWindowsKeyboard(IsTarget ? UnityEngine.InputSystem.Keyboard.current : null);
@@ -38,7 +39,13 @@ namespace MultiplayerCosmetics {
                     return;
                 }
             }
-            if (IsTarget) Receive(Input.inputString);
+            if (IsTarget && !legacyUnavailable) {
+                try { Receive(Input.inputString); }
+                catch (InvalidOperationException) {
+                    // Input System only. Leave device hot-plug detection active.
+                    legacyUnavailable = true;
+                }
+            }
         }
 
         void Receive(string input) {

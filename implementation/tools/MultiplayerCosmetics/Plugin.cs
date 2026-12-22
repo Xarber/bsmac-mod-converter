@@ -13,6 +13,8 @@ namespace MultiplayerCosmetics {
         static IPA.Logging.Logger log;
         static object noteLoader;
         static readonly Component[] localSabers = new Component[2];
+        static readonly Component[] localContainers = new Component[2];
+        static readonly System.Collections.Generic.HashSet<MethodInfo> Patched = new();
         static readonly Harmony Harmony = new Harmony("it.xcenter.bsmac.multiplayer-cosmetics");
         static Type WallLoader => AccessTools.TypeByName("CustomWalls.Utilities.MaterialAssetLoader");
 
@@ -22,8 +24,11 @@ namespace MultiplayerCosmetics {
             LoadSettings(config);
         }
 
+        internal static bool Running { get; private set; }
+
         [OnEnable]
         public void Enable() {
+            Running = true;
             Patch("CustomNotes.Managers.NoteAssetLoader", "Initialize", nameof(NoteLoaderReady));
             Patch("MultiplayerConnectedPlayerGameNoteController", "Init", nameof(NoteReady), 4);
             Patch("MultiplayerConnectedPlayerBombNoteController", "Init", nameof(BombReady), 2);
@@ -38,14 +43,18 @@ namespace MultiplayerCosmetics {
         }
 
         static void Patch(string typeName, string methodName, string hook, int count = 0) {
-            var type = AccessTools.TypeByName(typeName);
-            var method = type?.GetMethods(AccessTools.allDeclared)
-                .SingleOrDefault(candidate => candidate.Name == methodName && candidate.GetParameters().Length == count);
-            if (method == null) {
-                log.Warn("Optional integration unavailable: " + typeName + "." + methodName);
-                return;
+            try {
+                var type = AccessTools.TypeByName(typeName);
+                var method = type?.GetMethods(AccessTools.allDeclared)
+                    .SingleOrDefault(candidate => candidate.Name == methodName && candidate.GetParameters().Length == count);
+                if (method == null) {
+                    log.Warn("Optional integration unavailable: " + typeName + "." + methodName);
+                    return;
+                }
+                if (Patched.Contains(method)) return;
+                Harmony.Patch(method, postfix: new HarmonyMethod(typeof(Plugin), hook));
+                Patched.Add(method);
             }
-            try { Harmony.Patch(method, postfix: new HarmonyMethod(typeof(Plugin), hook)); }
             catch (Exception e) { log.Warn("Could not attach " + hook + ": " + e.Message); }
         }
 
@@ -63,10 +72,11 @@ namespace MultiplayerCosmetics {
 
         static void BombReady(Component __instance, object __0) => ApplyNote(__instance, __0, true);
 
-        static void ApplyNote(Component __instance, object __0, bool bomb) {
+        internal static void ApplyNote(Component __instance, object __0, bool bomb) {
             try {
-                var existing = __instance.GetComponent<RemoteNote>();
-                if (!Options.Enabled || !(bomb ? Options.Bombs : Options.Blocks)) { existing?.Clear(); return; }
+                var existing = __instance.GetComponent<RemoteNote>() ?? __instance.gameObject.AddComponent<RemoteNote>();
+                existing.Bind(__instance, __0, bomb);
+                if (!Running || !Options.Allows(bomb ? RemoteKind.Bombs : RemoteKind.Blocks)) { existing.Clear(); return; }
                 var color = Property(__0, "colorType")?.ToString();
                 var direction = Property(__0, "cutDirection")?.ToString();
                 if (!bomb && color != "ColorA" && color != "ColorB") { existing?.Clear(); return; }
@@ -86,15 +96,16 @@ namespace MultiplayerCosmetics {
                 var config = Field(noteLoader, "config");
                 var sizeMethod = config == null ? null : AccessTools.Method(config.GetType(), "GetNoteSize");
                 float size = sizeMethod?.Invoke(config, null) is float customSize ? customSize : 1f;
-                (existing ?? __instance.gameObject.AddComponent<RemoteNote>()).Apply(prefab, cube ?? anchor, 0.4f * size, tint, strength);
+                existing.Apply(prefab, cube ?? anchor, 0.4f * size, tint, strength);
             } catch (Exception e) { ReportOnce(bomb ? "bomb" : "note", e); }
         }
 
-        static void WallReady(Component __instance) {
+        internal static void WallReady(Component __instance) {
             try {
-                var old = __instance.GetComponent<RemoteWall>();
-                old?.Restore();
-                if (!Options.Enabled || !Options.Walls) return;
+                var old = __instance.GetComponent<RemoteWall>() ?? __instance.gameObject.AddComponent<RemoteWall>();
+                old.Controller = __instance;
+                old.Restore();
+                if (!Running || !Options.Allows(RemoteKind.Walls)) return;
                 var loader = WallLoader;
                 var selection = Selection(StaticProperty(loader, "CustomMaterialObjects"), StaticProperty(loader, "SelectedMaterial"));
                 var selected = Property(selection, "MaterialRenderer") as Renderer;
@@ -106,16 +117,29 @@ namespace MultiplayerCosmetics {
                 if (materials.Length == 0 || materials.Any(m => m == null || m.shader == null || !m.shader.isSupported)) return;
                 var descriptor = Property(selection, "Descriptor");
                 var model = Property(selection, "MaterialMeshFilter") as MeshFilter;
-                (old ?? __instance.gameObject.AddComponent<RemoteWall>()).Apply(core, selected, model, descriptor);
+                old.Apply(core, selected, model, descriptor);
             } catch (Exception e) { ReportOnce("wall", e); }
         }
 
         static void LocalSaberReady(Component __instance, object __1) {
-            var remote = AccessTools.TypeByName("MultiplayerConnectedPlayerFacade");
-            if (remote == null || __instance.GetComponentInParent(remote) != null) return;
-            var hand = Property(__1, "saberType")?.ToString();
-            if (hand == "SaberA") localSabers[0] = __instance;
-            if (hand == "SaberB") localSabers[1] = __instance;
+            try {
+                var remote = AccessTools.TypeByName("MultiplayerConnectedPlayerFacade");
+                if (remote == null || __instance.GetComponentInParent(remote) != null) return;
+                var hand = Property(__1, "saberType")?.ToString();
+                if (hand == "SaberA") localSabers[0] = __instance;
+                if (hand == "SaberB") localSabers[1] = __instance;
+            } catch (Exception e) { ReportOnce("local saber", e); }
+        }
+
+        // Some installations attach the model after SaberModelContainer.Start.
+        // Look only under the matching local hand, never under a remote avatar.
+        static Component FindLocalSaber(int hand) {
+            var model = localSabers[hand];
+            if (model != null) return model;
+            var container = localContainers[hand];
+            if (container == null) return null;
+            var type = AccessTools.TypeByName("CustomSabersLite.Components.LiteSaberModelController");
+            return type == null ? null : localSabers[hand] = container.GetComponentInChildren(type, true);
         }
 
         static void SaberReady(Component __instance) {
@@ -124,21 +148,23 @@ namespace MultiplayerCosmetics {
                 var side = Property(saber, "saberType")?.ToString();
                 if (side != "SaberA" && side != "SaberB") return;
                 int hand = side == "SaberA" ? 0 : 1;
-                if (__instance.GetComponentInParent(AccessTools.TypeByName("MultiplayerConnectedPlayerFacade")) == null) {
-                    var lite = AccessTools.TypeByName("CustomSabersLite.Components.LiteSaberModelController");
-                    if (lite != null && __instance.GetComponentInChildren(lite, true) is Component model) localSabers[hand] = model;
+                var remote = AccessTools.TypeByName("MultiplayerConnectedPlayerFacade");
+                if (remote == null) return;
+                if (__instance.GetComponentInParent(remote) == null) {
+                    localContainers[hand] = __instance;
+                    FindLocalSaber(hand);
                     return;
                 }
-                if (!Options.Enabled || !Options.Sabers) return;
                 var controller = __instance.GetComponentInChildren(AccessTools.TypeByName("SaberModelController"), true);
                 var manager = Field(controller, "_colorManager");
                 var colorType = AccessTools.TypeByName("ColorType");
                 var lookup = manager == null || colorType == null ? null :
                     AccessTools.Method(manager.GetType(), "ColorForType", new[] { colorType });
                 var tint = lookup?.Invoke(manager, new[] { Enum.Parse(colorType, hand == 0 ? "ColorA" : "ColorB") }) as Color?;
-                var visual = __instance.gameObject.AddComponent<RemoteVisual>();
+                var visual = __instance.GetComponent<RemoteVisual>() ?? __instance.gameObject.AddComponent<RemoteVisual>();
                 visual.Tint = tint;
-                visual.Source = () => localSabers[hand];
+                visual.Source = () => FindLocalSaber(hand);
+                visual.Refresh();
             } catch (Exception e) { ReportOnce("saber", e); }
         }
 

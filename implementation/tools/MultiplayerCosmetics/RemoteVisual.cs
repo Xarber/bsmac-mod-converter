@@ -12,30 +12,48 @@ namespace MultiplayerCosmetics {
         internal Func<Component> Source;
         internal Color? Tint;
         static readonly int ColorProperty = Shader.PropertyToID("_Color");
-        int remainingFrames = 450;
+        int remainingFrames;
+
+        void OnEnable() => Refresh();
+        void OnDisable() => Stop();
+
+        internal void Stop() {
+            remainingFrames = 0;
+            Clear();
+        }
+
+        internal void Refresh() {
+            if (!Plugin.Running || !Plugin.Options.Allows(RemoteKind.Sabers)) Stop();
+            else remainingFrames = 450;
+        }
 
         void LateUpdate() {
-            if (Source == null) return;
-            if (!Plugin.Options.Enabled || !Plugin.Options.Sabers) { Source = null; return; }
+            if (Source == null || remainingFrames == 0) return;
+            if (!Plugin.Running || !Plugin.Options.Allows(RemoteKind.Sabers)) { Stop(); return; }
+            --remainingFrames;
             try {
                 var model = Source();
-                var instance = Plugin.Field(model, "liteSaberInstance");
+                if (model == null) return;
+                var instance = Plugin.Field(model, "liteSaberInstance") ?? Plugin.Property(model, "LiteSaberInstance");
                 var custom = instance?.GetType().FullName == "CustomSabersLite.Models.CustomLiteSaber";
                 var materials = custom ? Plugin.Field(instance, "colorableMaterials") as Material[] : null;
-                if ((custom && Apply(model.gameObject, model.transform, materials)) || --remainingFrames == 0)
-                    Source = null;
+                var asset = custom ? Plugin.Property(instance, "GameObject") as GameObject : null;
+                if (asset == null || !asset.transform.IsChildOf(model.transform)) asset = model.gameObject;
+                if (custom && Apply(asset, model.transform, materials)) remainingFrames = 0;
             } catch (Exception e) {
-                Source = null;
+                Stop();
                 Plugin.ReportOnce("saber visual", e);
             }
         }
 
         internal bool Apply(GameObject asset, Transform origin, Material[] colorable) {
             if (asset == source && visual != null) return true;
+            var originScale = origin.lossyScale;
+            if (originScale.x == 0 || originScale.y == 0 || originScale.z == 0) return false;
             var meshes = asset.GetComponentsInChildren<MeshRenderer>(true).Where(renderer =>
                 renderer.enabled && renderer.GetComponent<MeshFilter>()?.sharedMesh != null &&
                 renderer.sharedMaterials.Length > 0 &&
-                renderer.sharedMaterials.All(material => material != null && material.shader.isSupported)).ToArray();
+                renderer.sharedMaterials.All(material => material != null && material.shader != null && material.shader.isSupported)).ToArray();
             if (meshes.Length == 0) return false;
 
             Clear();
@@ -51,7 +69,6 @@ namespace MultiplayerCosmetics {
                     leaf.transform.SetParent(root.transform, false);
                     leaf.transform.localPosition = origin.InverseTransformPoint(mesh.transform.position);
                     leaf.transform.localRotation = Quaternion.Inverse(origin.rotation) * mesh.transform.rotation;
-                    var originScale = origin.lossyScale;
                     var scale = mesh.transform.lossyScale;
                     leaf.transform.localScale = new Vector3(scale.x / originScale.x, scale.y / originScale.y, scale.z / originScale.z);
                     leaf.AddComponent<MeshFilter>().sharedMesh = mesh.GetComponent<MeshFilter>().sharedMesh;

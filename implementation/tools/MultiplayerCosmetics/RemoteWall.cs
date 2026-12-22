@@ -4,7 +4,12 @@ using UnityEngine;
 
 namespace MultiplayerCosmetics {
     public sealed class RemoteWall : MonoBehaviour {
+        internal Component Controller;
         Renderer core;
+        internal void Refresh() {
+            if (Controller != null) Plugin.WallReady(Controller);
+            else Restore();
+        }
         MeshFilter mesh;
         Material[] originalMaterials;
         Mesh originalMesh;
@@ -45,6 +50,9 @@ namespace MultiplayerCosmetics {
             overlay = null;
         }
 
-        void OnDisable() => Restore();
+        void OnDisable() {
+            Controller = null;
+            Restore();
+        }
     }
 }
