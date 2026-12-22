@@ -2,8 +2,19 @@
 # Run only against generated fixtures on a Windows runner, without game files.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
+$checks = @(
+    'implementation/tools/MultiplayerCosmetics/Settings.cs',
+    'implementation/tools/MultiplayerCosmetics/Preferences.cs',
+    'implementation/tools/VivifyMetalBridge/GeometryTopology.cs',
+    'tests/managed-checks/MenuFixtures.cs',
+    'tests/managed-checks/Program.cs'
+) | ForEach-Object { Join-Path $root $_ }
+Add-Type -Path $checks
+[ManagedChecks]::Main().GetAwaiter().GetResult()
 $test = Join-Path $env:TEMP ('BS test ' + [Guid]::NewGuid().ToString('N'))
 $game = Join-Path $test 'Beat Saber'
+$oldLocal = $env:LOCALAPPDATA
+$env:LOCALAPPDATA = Join-Path $test 'Local Åccount'
 foreach ($dir in 'scripts','Plugins','Beat Saber/Beat Saber_Data/Managed','Beat Saber/Plugins','Beat Saber/Libs') {
     New-Item -ItemType Directory -Path (Join-Path $test $dir) -Force | Out-Null
 }
@@ -35,8 +46,17 @@ namespace PlayerBackup {
     foreach ($file in 'Beat Saber.exe','Beat Saber_Data/Managed/IPA.Loader.dll','Plugins/BSML.dll','Plugins/SiraUtil.dll','Libs/0Harmony.dll') {
         [IO.File]::WriteAllText((Join-Path $game $file), 'fixture')
     }
-    $mods = @('NativeAvatarRenderer','MultiplayerCosmetics')
-    $hashes = @{}
+    $mods = @('NativeAvatarRenderer','MultiplayerCosmetics','PlayerBackup')
+    $hashes = @{worker=@{}}
+    $list = Join-Path $root 'scripts/windows-worker.json'
+    Copy-Item -LiteralPath $list -Destination (Join-Path $test 'scripts')
+    $worker = 'implementation/python/bsmac_converter'
+    New-Item -ItemType Directory -Force -Path (Join-Path $test $worker) | Out-Null
+    foreach ($module in (Get-Content -Raw -LiteralPath $list | ConvertFrom-Json)) {
+        $path = Join-Path $root "$worker/$module"
+        Copy-Item -LiteralPath $path -Destination (Join-Path $test $worker)
+        $hashes.worker[$module] = (Get-FileHash -LiteralPath $path).Hash
+    }
     foreach ($mod in $mods) {
         $source = Join-Path $test "Plugins/$mod.dll"
         [IO.File]::WriteAllText($source, "synthetic $mod")
@@ -44,13 +64,25 @@ namespace PlayerBackup {
     }
     $hashes | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $test 'sha256.json')
     & $install -GameDirectory $game -Mods $mods
+    $python = Join-Path $env:LOCALAPPDATA 'Bsmac/player-sync/venv/Scripts/python.exe'
+    & $python -I -X utf8 -c 'from bsmac_converter.player_backup import game_version; import sys, pathlib; assert game_version(pathlib.Path(sys.argv[1])) == sys.argv[2]' $game '1.40.8'
+    if ($LASTEXITCODE -ne 0) { throw 'Installed worker version check failed.' }
     $existing = Join-Path $game 'Plugins/MultiplayerCosmetics.dll'
     [IO.File]::WriteAllText($existing, 'prior')
     & $install -GameDirectory $game -Mods $mods -ReplaceExisting
     $saved = @(Get-ChildItem (Join-Path $game 'Compatibility-Rollback') -Filter 'MultiplayerCosmetics.dll' -Recurse)
     if ($saved.Count -ne 1 -or [IO.File]::ReadAllText($saved[0].FullName) -ne 'prior') { throw 'Rollback copy missing.' }
+    $modulePath = Join-Path $test "$worker/player_backup.py"
+    [IO.File]::WriteAllText($modulePath, 'raise RuntimeError()')
+    try { & $install -GameDirectory $game -Mods PlayerBackup -ReplaceExisting; throw 'Corrupt worker accepted.' }
+    catch { if ($_.Exception.Message -notmatch 'integrity check failed') { throw } }
+    & $python -I -X utf8 -m bsmac_converter.player_backup --help | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Existing backup worker was damaged.' }
     [IO.File]::WriteAllText((Join-Path $test 'Plugins/MultiplayerCosmetics.dll'), 'corrupt')
     try { & $install -GameDirectory $game -Mods $mods -ReplaceExisting; throw 'Corrupt payload accepted.' }
     catch { if ($_.Exception.Message -notmatch 'integrity check failed') { throw } }
     if ((Get-FileHash -LiteralPath $existing).Hash -ne $hashes.MultiplayerCosmetics) { throw 'Existing plug-in changed.' }
-} finally { Remove-Item -LiteralPath $test -Recurse -Force }
+} finally {
+    $env:LOCALAPPDATA = $oldLocal
+    Remove-Item -LiteralPath $test -Recurse -Force
+}

@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// In-memory doubles for the optional Unity, BSML and IPA surfaces used by Settings.cs.
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using MultiplayerCosmetics;
+
+namespace IPA {
+    public sealed class OnDisableAttribute : Attribute {}
+    namespace Config {
+        public class Config {}
+        namespace Stores {
+            static class Fixtures {
+                public static T Generated<T>(this Config config) where T : new() => new T();
+            }
+        }
+    }
+}
+
+namespace BeatSaberMarkupLanguage {
+    namespace Attributes {
+        public sealed class UIValueAttribute : Attribute {
+            public UIValueAttribute(string name) { Name = name; }
+            public string Name { get; }
+        }
+    }
+    namespace Util {
+        public static class MainMenuAwaiter {
+            internal static TaskCompletionSource Ready = new();
+            public static Task WaitForMainMenuAsync() => Ready.Task;
+        }
+    }
+    namespace Settings {
+        public class BSMLSettings {
+            public static BSMLSettings Instance { get; set; }
+            public readonly HashSet<object> Menus = new();
+            public void RemoveSettingsMenu(object host) => Menus.Remove(host);
+            public void AddSettingsMenu(string name, string file, object host) {
+                if (name != "Multiplayer Cosmetics" || file != "MultiplayerCosmetics.Settings.bsml" ||
+                    !Menus.Add(host)) throw new Exception("unexpected or repeated settings row");
+            }
+        }
+    }
+}
+namespace UnityEngine {
+    public static class Object {
+        public static T[] FindObjectsOfType<T>() => new[] { Registry<T>.Active };
+        internal static class Registry<T> { internal static readonly T Active = Activator.CreateInstance<T>(); }
+    }
+    namespace SceneManagement {
+        public record Scene(string name);
+        public static class SceneManager {
+            public static event Action<Scene, Scene> activeSceneChanged;
+            public static void Switch(string scene) => activeSceneChanged?.Invoke(new Scene("game"), new Scene(scene));
+        }
+    }
+}
+namespace MultiplayerCosmetics {
+    internal class RemoteNote {
+        public RemoteKind Changed;
+        public void Refresh(RemoteKind mask) => Changed |= mask;
+        public void Clear() => Changed = 0;
+    }
+    internal class RemoteWall {
+        public int Calls;
+        public void Refresh() => ++Calls;
+        public void Restore() => Calls = 0;
+    }
+    internal class RemoteVisual {
+        public int Calls;
+        public void Refresh() => ++Calls;
+        public void Stop() => Calls = 0;
+    }
+    public sealed partial class Plugin {
+        static class Harmony { public static void UnpatchSelf() {} }
+        static readonly TestLog log = new();
+        sealed class TestLog { public void Info(string text) {} }
+        static readonly HashSet<string> Patched = new();
+        static readonly object[] localSabers = new object[2], localContainers = new object[2];
+        static object noteLoader = new();
+        static bool Running { get; set; }
+        public static Exception Failure;
+        static void ReportOnce(string source, Exception error) => Failure = error;
+        public void Start() {
+            if (noteLoader == null) noteLoader = new();
+            Running = true;
+            RegisterSettings();
+        }
+    }
+}
