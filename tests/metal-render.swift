@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Offscreen drawing with local, checked Vivify DepthBlit and "you" GPU programs.
+// Offscreen drawing with local, checked Vivify and map GPU programs.
 // No game assets or generated shader text are distributed with this test.
 import Foundation
 import Metal
@@ -67,7 +67,7 @@ func depthSource(_ format: MTLPixelFormat, _ layers: Int) throws -> MTLTexture {
     return tex
 }
 
-func makeState(_ pair: Pair, _ folder: URL, blades: Bool = false) throws -> MTLRenderPipelineState {
+func makeState(_ pair: Pair, _ folder: URL, blades: Bool = false, packed: Bool = false) throws -> MTLRenderPipelineState {
     func function(_ hash: String) throws -> MTLFunction {
         guard hash.count == 64 && hash.allSatisfy({ $0.isHexDigit }) else { throw Check.failed("Invalid key") }
         let source = try String(contentsOf: folder.appendingPathComponent(hash + ".metal"), encoding: .utf8)
@@ -91,12 +91,23 @@ func makeState(_ pair: Pair, _ folder: URL, blades: Bool = false) throws -> MTLR
     layout.attributes[1].bufferIndex = 30
     layout.attributes[1].offset = 16
     layout.layouts[30].stride = 24
-    if blades {
+    if blades || packed {
         layout.attributes[1].format = .float3
         layout.attributes[2].format = .float4
         layout.attributes[2].bufferIndex = 30
         layout.attributes[2].offset = 28
         layout.layouts[30].stride = 44
+    }
+    if packed {
+        layout.attributes[3].format = .float2
+        layout.attributes[3].bufferIndex = 30
+        layout.attributes[3].offset = 44
+        for i in 4..<10 {
+            layout.attributes[i].format = .float4
+            layout.attributes[i].bufferIndex = 30
+            layout.attributes[i].offset = 52 + 16 * (i - 4)
+        }
+        layout.layouts[30].stride = 148
     }
     desc.vertexDescriptor = layout
     return try device.makeRenderPipelineState(descriptor: desc)
@@ -332,12 +343,200 @@ func bloom(_ file: URL) throws {
     }
 }
 
+// Use the original converted programs with synthetic packed triangle inputs.
+// Each extra corner takes three UV channels in GeometryPreparation.Surface.
+func drawExpanded(_ file: URL, _ name: String, width: Int, passIndex: Int, base: Int,
+                  layers: Int, active: Bool) throws -> [Float] {
+    let vertex = base + (layers == 2 ? (width == 12 ? 2 : 1) : 0)
+    let list = try JSONDecoder().decode([Pair].self, from: Data(contentsOf: file))
+    let prefix = "\(name) s0 p\(passIndex) v\(vertex) "
+    guard let pair = list.first(where: { $0.label.hasPrefix(prefix) }) else { throw Check.failed(prefix) }
+    let light = width == 8
+    let particle = width == 4
+    let state = try makeState(pair, file.deletingLastPathComponent(), packed: !particle)
+    let corners: [[Float]] = [
+        [-0.75, -0.75, 0.5, 0, 0],
+        [0.75, -0.75, 0.5, 1, 0],
+        [-0.75, 0.75, 0.5, 0, 1]
+    ]
+    var vertices = [Float]()
+    for i in 0..<width {
+        let start = light ? [0, 1, 2, 1, 0, 0, 0, 0][i] : 0
+        for offset in 0..<3 {
+            let c = corners[(start + offset) % 3]
+            vertices += [c[0], c[1], c[2]]
+            if offset == 0 { vertices.append(1) }
+            vertices += [0, 0, 1, 1, 0, 0, -1, c[3], c[4]]
+        }
+    }
+    var idx: [UInt32] = width == 12 ? Array(0..<12) : [0, 1, 2, 2, 1, 3]
+    if light { idx += [4, 5, 6, 6, 5, 7] }
+    // Center sample of the visualizer's 854 x 480 input grid. Use the actual
+    // vertex ID because the converted stage recovers the primitive from it.
+    let pos = particle ? 4 * (240 * 854 + 427) : 0
+    idx = idx.map { $0 + UInt32(pos) }
+    let ib = device.makeBuffer(bytes: idx, length: idx.count * 4)!
+    let vb = particle ? device.makeBuffer(length: (pos + 4) * 24)! :
+        device.makeBuffer(bytes: vertices, length: vertices.count * 4)!
+    var camera = [Float](repeating: 0, count: 36)
+    camera[0] = 0.05; camera[1] = 1; camera[18] = -3
+    // UnityPerCamera omits the position float4 when UnityStereoGlobals is bound.
+    let shift = layers == 2 ? 4 : 0
+    camera[20 - shift] = 1
+    camera[24 - shift] = Float(edge); camera[25 - shift] = Float(edge)
+    var world = [Float](repeating: 0, count: 48)
+    var frame = [Float](repeating: 0, count: 272)
+    for i in 0..<4 {
+        world[i * 5] = 1; world[16 + i * 5] = 1
+        frame[36 + i * 5] = 1; frame[68 + i * 5] = 1
+    }
+    if layers == 2 {
+        frame = .init(repeating: 0, count: 272)
+        for offset in [32, 48, 96, 112] {
+            for i in 0..<4 { frame[offset + i * 5] = 1 }
+        }
+        frame[258] = -3; frame[262] = -3
+    }
+    var globals = [Float](repeating: 0, count: 80)
+    var props = [Float](repeating: 0, count: 12)
+    props[0] = 0.25; props[1] = 2; props[2] = 0.5
+    globals[16] = 1; globals[17] = 1; globals[75] = 0.75
+    if particle {
+        globals[8...15] = [1/854, 1/480, 854, 480, 1, 1, 0, 0]
+        globals[20] = 1; globals[21] = 1
+        globals[24...29] = [1, 1, 1, 1, 2, 0.3]
+        globals[36] = 0.75
+        world[14] = 0.5
+        // Oblique view makes the audio-driven Z displacement measurable in pixels.
+        for start in (layers == 2 ? [96, 112] : [68]) {
+            frame[start + 8] = 1; frame[start + 12] = -0.5
+            frame[start + 10] = 0.5; frame[start + 14] = 0.25
+        }
+        globals[31] = 20
+        globals[33] = 1
+    }
+    if light {
+        camera[35 - shift] = active ? 1 : 0
+        globals[52] = 1; globals[53] = 1
+    }
+    if width == 12 {
+        globals[59] = 1; globals[60] = 0.125
+        if !active {
+            // The cut-plane flag is an integer in the packed constants.
+            globals[74] = Float(bitPattern: 1)
+            props[10] = -1
+        }
+    }
+    let out = texture(.rgba16Float, layers, cpu: true)
+    let command = queue.makeCommandBuffer()!
+    let pass = MTLRenderPassDescriptor()
+    pass.renderTargetArrayLength = layers
+    pass.colorAttachments[0].texture = out
+    pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0)
+    pass.colorAttachments[0].loadAction = .clear
+    pass.colorAttachments[0].storeAction = .store
+    let enc = command.makeRenderCommandEncoder(descriptor: pass)!
+    enc.setRenderPipelineState(state)
+    enc.setVertexBuffer(vb, offset: 0, index: 30)
+    let empty = [Float](repeating: 0, count: 128)
+    let extra: [[Float]] = light ? [world, props] : particle ? [world, frame] :
+        passIndex == 1 ? [world, frame, props] : [empty, empty, world, frame, props]
+    for (i, data) in ([globals, camera] + extra).enumerated() {
+        data.withUnsafeBytes { enc.setVertexBytes($0.baseAddress!, length: $0.count, index: i) }
+    }
+    let fs = (light ? [] : [globals, particle || passIndex == 1 ? camera : props])
+    for (i, data) in fs.enumerated() {
+        data.withUnsafeBytes { enc.setFragmentBytes($0.baseAddress!, length: $0.count, index: i) }
+    }
+    if particle {
+        let sampler = device.makeSamplerState(descriptor: MTLSamplerDescriptor())!
+        for i in 0..<3 {
+            let tex = texture(.rgba16Float, 1, cpu: true)
+            let color: [Float16] = i == 0 ? [0.25, 1, 0.5, 1] : i == 1 ? [1, 1, 1, 1] : [0, 0, 0, 0]
+            Array(repeating: color, count: edge * edge).flatMap { $0 }.withUnsafeBytes {
+                tex.replace(region: region, mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: edge * 8)
+            }
+            if i == 0 { enc.setVertexTexture(tex, index: i) }
+            enc.setFragmentTexture(tex, index: i)
+            enc.setFragmentSamplerState(sampler, index: i)
+        }
+        let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba32Float, width: 128, height: 64, mipmapped: false)
+        desc.storageMode = .shared
+        let audio = device.makeTexture(descriptor: desc)!
+        let sound = [Float](repeating: active ? 1 : 0, count: 128 * 64 * 4)
+        sound.withUnsafeBytes {
+            audio.replace(region: MTLRegionMake2D(0, 0, 128, 64), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: 128 * 16)
+        }
+        enc.setVertexTexture(audio, index: 1)
+        enc.setVertexSamplerState(sampler, index: 0)
+    }
+    enc.drawIndexedPrimitives(type: .triangle, indexCount: idx.count, indexType: .uint32,
+                              indexBuffer: ib, indexBufferOffset: 0, instanceCount: layers)
+    enc.endEncoding()
+    try waitForGPU(command)
+    var centers = [Float]()
+    for layer in 0..<layers {
+        let samples = pixels(out, layer)
+        try check(samples.allSatisfy(\.isFinite), "\(name) produced a non-finite pixel")
+        let indices = stride(from: 0, to: samples.count, by: 4).filter { i in
+            samples[i..<(i + 4)].contains { $0 != 0 }
+        }
+        if !particle && !active {
+            try check(indices.isEmpty, "\(name) ignored the projection or cut plane")
+            continue
+        }
+        try check(!indices.isEmpty && indices.count < edge * edge, "\(name) invalid coverage on layer \(layer)")
+        if light {
+            // Light data is encoded into a texture. Check all three corner
+            // positions and the HDR color, rather than expecting lit pixels.
+            for expected: [Float] in [[-0.75, -0.75, 0.5], [0.75, -0.75, 0.5],
+                                       [-0.75, 0.75, 0.5], [0.25, 2, 0.5]] {
+                try check(indices.contains { samples[$0..<($0 + 3)].elementsEqual(expected) }, "Missing light data")
+            }
+        } else if particle {
+            try check(indices.allSatisfy { samples[$0..<($0 + 3)].elementsEqual([0.5, 2, 1]) },
+                      "Particle color or texture changed")
+            let x = indices.reduce(0) { $0 + (($1 / 4) % edge) }
+            centers.append(Float(x) / Float(indices.count))
+        } else if passIndex == 0 {
+            try check(indices.allSatisfy { samples[$0..<($0 + 4)].elementsEqual([0.25, 2, 0.5, 0.75]) },
+                      "\(name) changed the outline color or bloom")
+        } else {
+            try check(indices.contains { samples[$0] > 0.01 }, "Empty wireframe")
+        }
+    }
+    return centers
+}
+
+func testExpanded(_ dissolve: URL, _ screen: URL) throws {
+    for layers in [1, 2] {
+        func exercise(_ file: URL, _ name: String, _ width: Int, pass: Int = 0, base: Int = 0) throws {
+            let on = try drawExpanded(file, name, width: width, passIndex: pass, base: base, layers: layers, active: true)
+            let off = try drawExpanded(file, name, width: width, passIndex: pass, base: base, layers: layers, active: false)
+            if width == 4 {
+                try check(on.count == layers && off.count == layers &&
+                          zip(off, on).allSatisfy { abs($0 - $1) > 1 },
+                          "Particle did not move with the audio texture")
+            }
+            print("Verified \(name) pass \(pass) with two input states, layers \(layers)")
+        }
+        try exercise(dissolve, "Vilar/GeometryDissolve", 12)
+        try exercise(dissolve, "Vilar/GeometryDissolveOutline", 12)
+        try exercise(dissolve, "Vilar/GeometryDissolve", 12, pass: 1, base: 14)
+        try exercise(screen, "AreaLit/LightMesh", 8)
+        try exercise(screen, "AshleyScarlet/ParticleScreen/Visualizer", 4)
+    }
+}
+
 func run() throws {
     let args = CommandLine.arguments
-    guard (3...6).contains(args.count) else { throw Check.failed("Expected depth and map pipeline manifests") }
+    guard (3...7).contains(args.count) else { throw Check.failed("Expected depth and map pipeline manifests") }
     if args.count >= 4 { try grass(URL(fileURLWithPath: args[3])) }
     if args.count >= 5 { try bloom(URL(fileURLWithPath: args[4])) }
     if args.count >= 6 { try grass(URL(fileURLWithPath: args[5]), long: true) }
+    if args.count >= 7 {
+        try testExpanded(URL(fileURLWithPath: args[4]), URL(fileURLWithPath: args[6]))
+    }
     try wisps(URL(fileURLWithPath: args[2]))
     let depth = URL(fileURLWithPath: args[1])
     let song = URL(fileURLWithPath: args[2])

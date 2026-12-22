@@ -34,6 +34,8 @@ def main():
     maps = args.resources.parent / "CustomLevels"
     files, samples = [], {}
     count = 0
+    required = ("43a1f", "43a4b", "43999", "43a25")
+    expanded = "43a5d"
     for original in sorted(maps.rglob("bundleWindows2021.vivify")):
         if not original.resolve().is_relative_to(maps.resolve()):
             raise ValueError("Map symlink outside CustomLevels")
@@ -47,7 +49,7 @@ def main():
             raise ValueError("File changed during verification")
         files.append(file)
         sample = original.parent.name.split(" ", 1)[0].lower()
-        if sample in ("43a1f", "43a4b", "43999", "43a25"):
+        if sample in (*required, expanded):
             if sample in samples:
                 raise ValueError("Ambiguous fixture " + sample)
             samples[sample] = file
@@ -63,7 +65,7 @@ def main():
             subprocess.run([compiler, "--pipelines", combined, samples_per_pixel], check=True)
         if args.links_only:
             return
-        if not args.assembly_tool or len(samples) != 4:
+        if not args.assembly_tool or not set(required).issubset(samples):
             parser.error("Pixel checks require --assembly-tool and local maps 43a1f, 43a4b, 43999 and 43a25")
         depth = staging / "depth.bundle"
         vivify = args.resources / "Plugins/Vivify.dll"
@@ -71,7 +73,11 @@ def main():
         subprocess.run([*tool, "resource", vivify, "Vivify.Resources.DepthBlit", depth], check=True)
         subprocess.run([*tool, "verify-vivify-depth", vivify, str(bundle_crc(depth))], check=True)
         targets = [from_bundles([depth], staging / "depth")]
-        targets += [from_bundles([samples[k]], staging / k) for k in ("43a1f", "43a4b", "43999", "43a25")]
+        targets += [from_bundles([samples[k]], staging / k) for k in required]
+        if expanded in samples:
+            targets.append(from_bundles([samples[expanded]], staging / expanded))
+        else:
+            print("Skipping packed geometry draws. The local 43a5d fixture is missing.", flush=True)
         subprocess.run(["swift", ROOT / "tests/metal-render.swift", *targets], check=True)
 
 
