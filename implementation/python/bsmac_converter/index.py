@@ -6,7 +6,6 @@ import os
 import re
 import tempfile
 from pathlib import Path
-from .crc import bundle_crc
 
 def sha256(path):
     with Path(path).open('rb') as stream:
@@ -54,6 +53,7 @@ def validate_original(original, expected_crc=None):
         expected = set(expected_crcs(json.loads(infos[0].read_text(encoding='utf-8-sig'))))
     else:
         expected = {expected_crc}
+    from .crc import bundle_crc
     actual = bundle_crc(original)
     if actual == 0 or expected != {actual}:
         raise ValueError('Original bundle CRC does not match map metadata')
@@ -63,6 +63,7 @@ def validate_original(original, expected_crc=None):
 def derivative_row(source_key, derivative):
     derivative = Path(derivative)
     digest, actual = source_key
+    from .crc import bundle_crc
     new_crc = bundle_crc(derivative)
     if new_crc == 0 or new_crc == actual:
         raise ValueError('Invalid derivative CRC')

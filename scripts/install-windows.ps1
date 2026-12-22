@@ -44,6 +44,7 @@ foreach ($name in $mods) {
 $stage = Join-Path $env:TEMP ('bsmac-pc-' + [Guid]::NewGuid().ToString('N'))
 $prepared = Join-Path $stage 'Plugins'
 $check = Join-Path $stage 'check'
+$hashes = $null
 $prebuilt = Join-Path $root 'Plugins'
 New-Item -ItemType Directory -Path $prepared -Force | Out-Null
 if (-not (Test-Path -LiteralPath (Join-Path $root 'sha256.json'))) {
@@ -67,21 +68,58 @@ if (-not (Test-Path -LiteralPath (Join-Path $root 'sha256.json'))) {
     }
 }
 if ($StageOnly) { Write-Output "Validated plug-ins staged at $prepared"; return }
+$workerChanged = $false
+$priorWorker = $null
 if ($mods -contains 'PlayerBackup') {
+    # Install only the standard-library backup worker. No Mac or UnityPy dependencies.
     $venv = Join-Path $runtime 'venv'
-    py -3.12 -m venv $venv
-    if ($LASTEXITCODE -ne 0) { throw 'Python 3.12 could not create the backup environment.' }
     $python = Join-Path $venv 'Scripts/python.exe'
-    & $python -m pip install --upgrade --no-cache-dir $root
-    if ($LASTEXITCODE -ne 0) { throw 'Could not install the backup worker.' }
-    & $python -I -m bsmac_converter.player_backup --help | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'Backup worker import check failed.' }
+    if (-not (Test-Path -LiteralPath $python)) {
+        if (Test-Path -LiteralPath $venv) { throw "Incomplete Python environment at $venv. Preserve it before reinstalling." }
+        $command = Get-Command 'python.exe' -ErrorAction SilentlyContinue
+        $ready = $false
+        if ($command -and $command.Source -notmatch 'WindowsApps\\python.exe$') {
+            & $command.Source -I -c 'import sys; sys.exit(sys.version_info[:2] != (3,12))'
+            $ready = $LASTEXITCODE -eq 0
+        }
+        if ($ready) { & $command.Source -I -m venv --without-pip $venv }
+        elseif (Get-Command 'py.exe' -ErrorAction SilentlyContinue) { py.exe -3.12 -I -m venv --without-pip $venv }
+        else { throw 'Player Backup needs Python 3.12 on PATH or the Python launcher.' }
+        if ($LASTEXITCODE -ne 0) { throw 'Python 3.12 could not create the backup environment.' }
+    }
+    & $python -I -c 'import sys; sys.exit(sys.version_info[:2] != (3,12) or sys.prefix == sys.base_prefix)'
+    if ($LASTEXITCODE -ne 0) { throw 'Player Backup needs an isolated Python 3.12 worker.' }
+    $worker = Join-Path $venv 'Lib/site-packages/bsmac_converter'
+    $next = Join-Path $runtime ('stage-' + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $next | Out-Null
+    $modules = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'windows-worker.json') | ConvertFrom-Json
+    foreach ($module in $modules) {
+        if ($module -notmatch '^[a-z_]+\.py$') { throw 'Unexpected backup worker filename.' }
+        $inputFile = Join-Path $root "implementation/python/bsmac_converter/$module"
+        $digest = (Get-FileHash -LiteralPath $inputFile).Hash
+        if ($hashes -and $hashes.worker.$module -ne $digest) { throw "$module integrity check failed." }
+        Copy-Item -LiteralPath $inputFile -Destination $next
+        if ((Get-FileHash -LiteralPath (Join-Path $next $module)).Hash -ne $digest) { throw 'Worker copy mismatch.' }
+    }
 }
 Assert-GameClosed
 $rollback = Join-Path $game ('Compatibility-Rollback/pc-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $rollback -Force | Out-Null
 $applied = @()
 try {
+    if ($mods -contains 'PlayerBackup') {
+        if (Test-Path -LiteralPath $worker) {
+            $priorWorker = Join-Path $runtime ('previous-' + (Split-Path -Leaf $rollback))
+            [IO.Directory]::Move($worker, $priorWorker)
+        }
+        [IO.Directory]::Move($next, $worker)
+        $workerChanged = $true
+        & $python -I -X utf8 -m bsmac_converter.player_backup --help | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw 'Backup worker import check failed.' }
+        & $python -I -X utf8 -c 'import bsmac_converter.backup_downloads, bsmac_converter.player_exports'
+        if ($LASTEXITCODE -ne 0) { throw 'Restore worker import check failed.' }
+        Assert-GameClosed
+    }
     foreach ($name in $mods) {
         $target = Join-Path $plugins "$name.dll"
         $source = Join-Path $prepared "$name.dll"
@@ -106,6 +144,10 @@ try {
         [IO.File]::WriteAllText($marker, '1.40.8')
     }
 } catch {
+    if ($workerChanged) { [IO.Directory]::Move($worker, $next) }
+    if ($priorWorker -and (Test-Path -LiteralPath $priorWorker) -and -not (Test-Path -LiteralPath $worker)) {
+        [IO.Directory]::Move($priorWorker, $worker)
+    }
     foreach ($entry in $applied) {
         if ((Get-FileHash -LiteralPath $entry.target).Hash -ne $entry.sha256) { continue }
         if ($entry.original) { [IO.File]::Replace($entry.backup, $entry.target, $null) }

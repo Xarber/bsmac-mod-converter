@@ -29,7 +29,7 @@ CONFIG_TYPES = {".json", ".ini", ".cfg", ".toml", ".xml", ".yaml", ".yml"}
 
 
 def game_version(instance):
-    version = (instance / "BeatSaberVersion.txt").read_text().strip()
+    version = (instance / "BeatSaberVersion.txt").read_text(encoding="utf-8-sig").strip()
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise ValueError("Expected an exact game version")
     return version
