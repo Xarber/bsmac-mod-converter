@@ -26,7 +26,10 @@ def cache_key(source, backend):
         native.append(Path(compiler))
     backend_hash = hashlib.sha256(''.join(sha256(p) for p in [*files, *native] if p.is_file()).encode()).hexdigest()
     extensions = hashlib.sha256(''.join(sha256(p) for p in sorted(Path(__file__).parent.glob('*.py'))).encode()).hexdigest()
-    return hashlib.sha256(json.dumps([sha256(source), backend_hash, extensions, importlib.metadata.version('UnityPy')]).encode()).hexdigest()
+    return hashlib.sha256(json.dumps([
+        sha256(source), backend_hash, extensions, importlib.metadata.version('UnityPy'),
+        Path(source).name == 'bundleWindows2021.vivify',
+    ]).encode()).hexdigest()
 
 def verify_bundle(original, converted, *, experimental=False):
     import UnityPy
@@ -37,14 +40,20 @@ def verify_bundle(original, converted, *, experimental=False):
     after = {o.path_id: o for o in new.objects}
     if before.keys() != after.keys():
         raise ValueError('Bundle object identities changed')
+    from .geometry import profile, readable_bytes, verify_fusion
+    fused = {ident: kind for ident, obj in before.items()
+             if obj.type.name == "Shader" and (kind := profile(obj, obj.read_typetree()))
+             and 14 in after[ident].read_typetree()["platforms"]}
+    kinds = set(fused.values())
     shaders = 0
     for ident, obj in before.items():
         target = after[ident]
         if obj.type.name != target.type.name:
             raise ValueError('Bundle object type changed')
         if obj.type.name != 'Shader':
-            if obj.get_raw_data() != target.get_raw_data():
-                raise ValueError('Non-shader asset changed')
+            expected = readable_bytes(obj, kinds)
+            if (obj.get_raw_data() if expected is None else expected) != target.get_raw_data():
+                raise ValueError('Non-shader asset changed outside the checked mesh readability flag')
             continue
         a, b = obj.read_typetree(), target.read_typetree()
         if 4 not in a['platforms'] or 14 in a['platforms']:
@@ -57,6 +66,8 @@ def verify_bundle(original, converted, *, experimental=False):
             raise ValueError('Converted shader lacks Metal')
         if legacy.read_platform(a, 4)[1] != legacy.read_platform(b, 4)[1]:
             raise ValueError('Original Direct3D bytecode changed')
+        if ident in fused:
+            verify_fusion(a, b, fused[ident])
         shaders += 1
     if shaders == 0:
         raise ValueError('No supported shader evidence')
@@ -93,16 +104,21 @@ def convert_locked(source, backend, folder, key, source_hash, experimental, time
     receipt = folder / 'receipt.json'
     # The cache is addressed by source bytes, so basename changes reuse it.
     result = folder / 'Converted' / 'asset.bundle'
+    check_map = source.name == 'bundleWindows2021.vivify' and not experimental
     if receipt.is_file() and result.is_file():
         info = json.loads(receipt.read_text())
         if (info.get('sourceSha256') == source_hash and info.get('cacheKey') == key
                 and info.get('outputSha256') == sha256(result)):
-            return result
+            if not check_map or info.get('linkedMetalPipelines', 0) > 0:
+                return result
+            raise ValueError('Map cache has no verified pipeline receipt')
         raise ValueError('Cached output hash mismatch; inspect cache')
     if shutil.disk_usage(folder).free < 2300 * 1024**2:
         raise OSError('Conversion requires at least 2300 MiB available')
     # A prior interrupted run can leave a staged output without a receipt.
     result.unlink(missing_ok=True)
+    validation = folder / 'metal-validation.json'
+    validation.unlink(missing_ok=True)
     log = folder/'conversion.log'
     command = [sys.executable, '-m', 'bsmac_converter.worker', str(source), str(backend), str(folder)]
     if experimental:
@@ -128,7 +144,13 @@ def convert_locked(source, backend, folder, key, source_hash, experimental, time
     report = json.loads((folder / 'program-report.json').read_text())
     totals = {field: sum(shader.get(field, 0) for shader in report)
               for field in ('translated', 'failed', 'unsupported', 'skipped')}
-    atomic_json(receipt, {'schemaVersion': 2, 'sourceSha256': source_hash,
+    evidence = json.loads(validation.read_text()) if check_map else {}
+    if check_map and (evidence.get('outputSha256') != sha256(result) or evidence.get('samples') != 4
+                      or not isinstance(evidence.get('pipelineCount'), int) or evidence['pipelineCount'] < 1):
+        raise ValueError('Missing or inconsistent serialized Metal pipeline validation')
+    atomic_json(receipt, {'schemaVersion': 3, 'sourceSha256': source_hash,
+        'linkedMetalPipelines': evidence.get('pipelineCount'),
+        'geometryProfiles': sorted({s['stageFusion'] for s in report if s.get('stageFusion')}),
         'outputSha256': sha256(result), 'cacheKey': key, 'verifiedShaders': count,
         'nativeMetalCompilation': 'passed', 'programs': totals,
         'compatibility': 'experimental' if experimental else 'translated',

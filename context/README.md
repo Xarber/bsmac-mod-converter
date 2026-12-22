@@ -56,3 +56,7 @@ Second handoff: the working Plasma patch is consolidated and generic checked `.c
 Use [the replication guide](../docs/REPLICATE_INSTALLATION.md) for the BeatMods installer, observed mod inventory, and local patch workflow. Keep upstream and game assets out of Git.
 
 The Desktop ConvertedMods tree has a hash-verified private archive in Application Support. The live map index points to checked copies in the game’s MetalAssets directory. The replication guide documents clean catalog and MoltenVR backend bootstrap.
+
+## December 22 rendering and PC compatibility
+
+Follow [T60–T62](../docs/ACTIVE_TASKS.md), [Metal rendering](../docs/metal-rendering.md) and [Windows PCVR](../docs/windows-plugins.md). Use the existing MoltenVR worker and the registered bundle receipts. The user owns gameplay launches. Do not copy game assets or credentials into source control. The desktop effects preset is one-shot. Do not reset the user’s graphics preferences at every launch.

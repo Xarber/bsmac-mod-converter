@@ -5,7 +5,7 @@ from pathlib import Path
 import UnityPy
 from UnityPy.helpers import CompressionHelper
 from bsmac.shaders import ushader, pblob, convert, translate as T, metalgen
-from .msl import repair_unsigned_offsets
+from .msl import repair_unsigned_offsets, repair_rounded_rect
 ROOT = Path("cache")
 DEST = ROOT / "Converted"
 
@@ -67,6 +67,8 @@ def translate_legacy(sp, params):
     msl = repair_unsigned_offsets(msl)
 
     vs = sp.type in ushader.D3D_VS
+    if not vs and "_SmoothCorners" in msl:
+        msl = repair_rounded_rect(msl, params["cbs"])
 
     # Try the existing layout validator first.
     try:
@@ -560,6 +562,8 @@ def process(source, *, experimental=False):
     shader_dir = ROOT / "MSL" / source.stem
     shader_dir.mkdir(parents=True, exist_ok=True)
 
+    from .geometry import lower_shader, profile, readable_bytes
+    fused = set()
     records = {}
     metal_files = []
     report = []
@@ -587,6 +591,16 @@ def process(source, *, experimental=False):
             struct.unpack_from("<I", b)[0]
             for b in entries
         }
+
+        kind = profile(obj, d)
+        if kind:
+            paths, counts = lower_shader(d, kind, entries, nested, shader_dir)
+            report.append({"shader": name, **counts})
+            metal_files.extend(paths)
+            records[obj.path_id] = (original, read_platform(d, 14)[1])
+            obj.save_typetree(d)
+            fused.add(kind)
+            continue
 
         if versions == {202012090}:
             from .modern import add_shader
@@ -650,24 +664,18 @@ def process(source, *, experimental=False):
         print("No shaders converted")
         return
 
-    # Actual Metal compilation on the M4.
-    manifest = shader_dir / "metal-files.txt"
-    manifest.write_text("\n".join(map(str, dict.fromkeys(metal_files))))
-    import os
-    compiler = os.environ.get("BSMAC_METAL_COMPILER")
-    command = ([compiler] if compiler else [
-        "swift", str(Path(__file__).resolve().parents[2] / "tools/compile-metal.swift")
-    ])
-    result = subprocess.run([*command, "--manifest", str(manifest)])
-
-    if result.returncode:
-        raise RuntimeError("Native Metal compilation failed")
+    if fused:
+        for obj in env.objects:
+            readable_bytes(obj, fused)
 
     temp = output.with_suffix(".tmp")
     temp.write_bytes(env.file.save(packer="lz4"))
 
     check = UnityPy.load(str(temp))
     verified = set()
+    pairs = {}
+    check_map = source.name == "bundleWindows2021.vivify" and not experimental
+    from .metal_validation import collect, manifest
 
     for obj in check.objects:
         if obj.path_id not in records:
@@ -678,11 +686,39 @@ def process(source, *, experimental=False):
         _, original, _ = read_platform(d, 4)
         _, metal, _ = read_platform(d, 14)
 
-        assert (original, metal) == records[obj.path_id]
-
+        if (original, metal) != records[obj.path_id]:
+            raise ValueError("Serialized shader platform changed during repack")
+        if check_map:
+            collect(d, shader_dir, pairs)
         verified.add(obj.path_id)
 
-    assert verified == set(records)
+    if verified != set(records):
+        raise ValueError("Serialized shader table is incomplete")
+
+    # Link every referenced pair on the installed Metal driver. Extra table
+    # entries without a pass reference still need library compilation.
+    from hashlib import sha256
+    import os
+    compiler = os.environ.get("BSMAC_METAL_COMPILER")
+    command = ([compiler] if compiler else [
+        "swift", str(Path(__file__).resolve().parents[2] / "tools/compile-metal.swift")
+    ])
+    sources = {sha256(path.read_bytes()).hexdigest(): path for path in metal_files}
+    if check_map:
+        link_manifest = manifest(pairs, shader_dir)
+        for key in pairs:
+            for digest in key:
+                sources.pop(digest, None)
+        subprocess.run([*command, "--pipelines", str(link_manifest), "4"], check=True)
+    if sources:
+        compiler_list = shader_dir / "metal-files.txt"
+        compiler_list.write_text("\n".join(map(str, sources.values())))
+        subprocess.run([*command, "--manifest", str(compiler_list)], check=True)
+    if check_map:
+        (ROOT / "metal-validation.json").write_text(json.dumps({
+            "pipelineCount": len(pairs), "samples": 4,
+            "outputSha256": sha256(temp.read_bytes()).hexdigest()
+        }))
 
     temp.rename(output)
 

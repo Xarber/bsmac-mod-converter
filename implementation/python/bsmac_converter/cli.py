@@ -17,6 +17,8 @@ def parser():
     c = sub.add_parser('watch'); c.add_argument('roots', nargs='+', type=Path); c.add_argument('--interval', type=float, default=30)
     c = sub.add_parser('index'); c.add_argument('maps', type=Path); c.add_argument('converted', type=Path); c.add_argument('output', type=Path)
     c = sub.add_parser('rollback'); c.add_argument('receipt', type=Path)
+    c = sub.add_parser('pc-effects', help='Preview desktop 1.40.8 effects on macOS')
+    c.add_argument('--apply', action='store_true', help='Back up and apply once while the game is closed')
     c = sub.add_parser('crc'); c.add_argument('asset', type=Path)
     c = sub.add_parser('audit-shaders'); c.add_argument('original', type=Path); c.add_argument('derivative', type=Path)
     c = sub.add_parser('prepare-map')
@@ -26,6 +28,8 @@ def parser():
     for command in (c, sub.add_parser('rescan-maps')):
         command.add_argument('--maps', type=Path, default=default_maps)
         command.add_argument('--index-path', type=Path)
+        command.add_argument('--refresh', action='store_true',
+                             help='Rebuild existing validated registrations and save the old index')
     c = sub.add_parser('prune-diagnostics'); c.add_argument('--older-than-days', type=int, default=14)
     c = sub.add_parser('automatic')
     c.add_argument('mode', choices=('status', 'enable', 'disable'))
@@ -91,6 +95,10 @@ def main(argv=None):
     if args.command == 'audit-shaders':
         from .audit import audit_shaders
         print(json.dumps(list(audit_shaders(args.original, args.derivative)), indent=2)); return 0
+    if args.command == 'pc-effects':
+        from .effects import pc_effects, SETTINGS
+        print(json.dumps(pc_effects(SETTINGS, args.backend / 'rollback' / 'effects', args.apply)))
+        return 0
     if args.command == 'crc':
         from .crc import bundle_crc
         print(bundle_crc(args.asset)); return 0
@@ -124,8 +132,8 @@ def engine_command(args):
             crc = None
             path = args.asset
             if args.request_stdin:
-                if path is not None:
-                    raise ValueError('Choose a path or a request on stdin')
+                if path is not None or args.refresh:
+                    raise ValueError('Choose a path or a request on stdin. Refresh requires a path.')
                 request = sys.stdin.read(16385)
                 if len(request) > 16384:
                     raise ValueError('Preparation request is too large')
@@ -134,7 +142,7 @@ def engine_command(args):
                 crc = int(checksum) or None
             if path is None:
                 raise ValueError('Supply a map bundle to prepare')
-            print(json.dumps(prepare_map(path, args.backend, args.cache, index, args.maps, crc=crc)))
+            print(json.dumps(prepare_map(path, args.backend, args.cache, index, args.maps, crc=crc, refresh=args.refresh)))
             return 0
         except Exception as error:
             print(str(error).replace('\n', ' ')[:1000], file=sys.stderr, flush=True)
@@ -142,7 +150,7 @@ def engine_command(args):
     failures = 0
     for source in sorted(args.maps.rglob(MAP_BUNDLE)):
         try:
-            result = prepare_map(source, args.backend, args.cache, index, args.maps)
+            result = prepare_map(source, args.backend, args.cache, index, args.maps, refresh=args.refresh)
             print(json.dumps({'asset': str(source), **result}), flush=True)
         except Exception as error:
             failures += 1

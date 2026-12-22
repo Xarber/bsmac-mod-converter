@@ -248,3 +248,50 @@ def test_equipment_checks_root_extension_and_publishes_separately(tmp_path, monk
     escaped.symlink_to(derivative)
     with pytest.raises(ValueError, match='Unsupported loose equipment path'):
         engine.prepare_equipment(escaped, tmp_path, tmp_path / 'pipeline', equipment_index, resources)
+
+
+def test_refresh_validated_map_backs_up_prior_index_and_detects_conflict(tmp_path, monkeypatch):
+    from bsmac_converter import engine
+    from bsmac_converter.index import derivative_row, publish_rows, read_index
+    levels = tmp_path / 'CustomLevels'
+    original, crc = engine_map(levels, 'original', b'unchanged')
+    key = sha256(original), crc
+    index = tmp_path / 'MetalMapIndex.tsv'
+    old, new, separate = (tmp_path / name for name in ('old', 'new', 'separate'))
+    for path in (old, new, separate):
+        bundle(path, path.name.encode())
+    prior = derivative_row(key, old)
+    other = derivative_row(('b' * 64, 41), separate)
+    publish_rows(index, [prior, other])
+    before = index.read_bytes()
+    monkeypatch.setattr(engine, 'needs_conversion', lambda p: True)
+    monkeypatch.setattr(engine, 'convert_with_cooldown', lambda *args: new)
+    result = engine.prepare_map(original, tmp_path, tmp_path / 'cache', index, levels, crc=crc, refresh=True)
+    assert result == {'status': 'converted', 'derivative': str(new.resolve())}
+    assert read_index(index) == {key: derivative_row(key, new), other[:2]: other}
+    backups = list(tmp_path.glob('MetalMapIndex-*.previous.tsv'))
+    assert len(backups) == 1 and backups[0].read_bytes() == before
+    checked = index.read_bytes()
+    with pytest.raises(ValueError, match='registration changed'):
+        publish_rows(index, [prior], replace=True, expected={key: prior})
+    assert index.read_bytes() == checked
+    assert sha256(original) == key[0]
+    assert parser().parse_args(['rescan-maps', '--refresh']).refresh
+    assert not parser().parse_args(['prepare-map', str(original)]).refresh
+
+
+def test_unlinked_map_cache_is_rejected(tmp_path):
+    from bsmac_converter.pipeline import convert_locked
+    source = tmp_path / 'bundleWindows2021.vivify'
+    bundle(source, b'source bytes')
+    out = tmp_path / 'Converted' / 'asset.bundle'
+    out.parent.mkdir()
+    bundle(out, b'derivative')
+    receipt = {'cacheKey': 'example', 'sourceSha256': sha256(source), 'outputSha256': sha256(out)}
+    path = tmp_path / 'receipt.json'
+    path.write_text(json.dumps(receipt))
+    with pytest.raises(ValueError, match='pipeline receipt'):
+        convert_locked(source, tmp_path, tmp_path, 'example', sha256(source), False, 1)
+    receipt['linkedMetalPipelines'] = 1
+    path.write_text(json.dumps(receipt))
+    assert convert_locked(source, tmp_path, tmp_path, 'example', sha256(source), False, 1) == out

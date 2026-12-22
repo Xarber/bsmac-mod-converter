@@ -14,6 +14,7 @@ namespace Bsmac {
         AssetBundle bundle;
         string filter;
         readonly HashSet<string> reported = new();
+        readonly HashSet<string> cameras = new();
 
         internal static void Observe(string original, string derivative, AssetBundle bundle) {
             try {
@@ -30,8 +31,14 @@ namespace Bsmac {
         }
 
         IEnumerator Sample() {
-            foreach (float delay in new[] {3f, 8f, 15f}) {
-                yield return new WaitForSecondsRealtime(delay);
+            // Keep checking late drops, without inspecting every frame. Observe
+            // actual render callbacks for just one frame per sample.
+            for (int sample = 0; sample < 32; ++sample) {
+                yield return new WaitForSecondsRealtime(sample == 0 ? 3f : sample == 1 ? 8f : 15f);
+                if (bundle == null || reported.Count >= Limit) break;
+                Camera.onPostRender += CameraSample;
+                yield return null;
+                Camera.onPostRender -= CameraSample;
                 if (bundle == null || reported.Count >= Limit) break;
                 try {
                     foreach (var renderer in FindObjectsOfType<Renderer>()) {
@@ -48,17 +55,40 @@ namespace Bsmac {
             Destroy(gameObject);
         }
 
+        void OnDisable() => Camera.onPostRender -= CameraSample;
+
+        static string Describe(Texture texture) => texture == null ? "unbound" :
+            $"{texture.width}x{texture.height}/{texture.dimension}/{texture.graphicsFormat}";
+
+        void CameraSample(Camera cam) {
+            if (cam == null || cameras.Count >= 24) return;
+            try {
+                var line = $"{cam.name} stereo={cam.stereoEnabled} hdr={cam.allowHDR} " +
+                    $"depthMode={cam.depthTextureMode} depthEnabled={Shader.IsKeywordEnabled("DEPTH_TEXTURE_ENABLED")} " +
+                    $"depth={Describe(Shader.GetGlobalTexture("_CameraDepthTexture"))} " +
+                    $"bloomPrepass={Describe(Shader.GetGlobalTexture("_BloomPrePassTexture"))}";
+                if (cameras.Add(line)) Debug.Log("[BsmacCamera] " + label + " | " + line);
+            } catch (Exception error) {
+                Camera.onPostRender -= CameraSample;
+                Debug.LogWarning("[BsmacCamera] Inspection skipped: " + error.GetType().Name);
+            }
+        }
+
         void Report(Renderer renderer) {
             var materials = renderer.sharedMaterials;
             for (int slot = 0; slot < materials.Length && reported.Count < Limit; ++slot) {
                 var material = materials[slot];
-                if (material == null) continue;
+                if (material == null) {
+                    var missing = renderer.name + " missing material in slot " + slot;
+                    if (reported.Add(missing)) Debug.LogWarning("[BsmacRender] " + label + " | " + missing);
+                    continue;
+                }
                 var shader = material.shader;
                 string shaderName = shader == null ? "<missing>" : shader.name;
                 bool supported = shader != null && shader.isSupported;
                 bool errorShader = shaderName == "Hidden/InternalErrorShader";
                 bool matchesFilter = filter.Length > 0 && shaderName.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0;
-                if (supported && !errorShader && !matchesFilter) continue;
+                if (supported && !errorShader && !matchesFilter && material.passCount > 0) continue;
                 string hierarchy = renderer.name;
                 for (var node = renderer.transform.parent; node != null && hierarchy.Length < 256; node = node.parent)
                     hierarchy = node.name + "/" + hierarchy;

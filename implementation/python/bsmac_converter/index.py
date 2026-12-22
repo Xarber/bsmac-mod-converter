@@ -73,7 +73,7 @@ def derivative_row(source_key, derivative):
     return digest, actual, new_crc, sha256(derivative), path
 
 
-def publish_rows(output, updates, *, replace=False):
+def publish_rows(output, updates, *, replace=False, expected=None):
     # Only the Mac conversion path needs POSIX file locking.
     import fcntl
 
@@ -82,6 +82,8 @@ def publish_rows(output, updates, *, replace=False):
     with output.with_suffix('.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         previous = read_index(output)
+        if expected is not None and any(previous.get(k) != v for k, v in expected.items()):
+            raise ValueError('A registration changed during refresh. Previous index retained.')
         rows = previous.copy()
         for row in updates:
             if replace:
@@ -92,6 +94,20 @@ def publish_rows(output, updates, *, replace=False):
             raise ValueError('No validated derivatives found; existing index retained')
         if rows == previous:
             return list(rows.values())
+        if expected is not None and previous:
+            digest = sha256(output)
+            backup = output.with_name(f'{output.stem}-{digest}.previous.tsv')
+            if not backup.exists():
+                with tempfile.NamedTemporaryFile(mode='wb', dir=output.parent, delete=False) as copy:
+                    try:
+                        copy.write(output.read_bytes())
+                        copy.flush()
+                        os.fsync(copy.fileno())
+                        os.link(copy.name, backup)
+                    finally:
+                        Path(copy.name).unlink(missing_ok=True)
+            if sha256(backup) != digest:
+                raise ValueError('Previous index backup failed validation')
         with tempfile.NamedTemporaryFile(mode='w', dir=output.parent, delete=False) as temp:
             try:
                 temp.writelines('\t'.join(map(str, row)) + '\n' for row in rows.values())

@@ -25,6 +25,34 @@ if (args[0] == "inspect") {
         }
     return;
 }
+if (args[0] == "verify-vivify-bridge") {
+    if (args.Length != 3 || asm.Name.Name != "Vivify" || asm.Name.Version != new Version(1, 0, 5, 0))
+        throw new ArgumentException("Expected a patched Vivify 1.0.5 and a staged bridge");
+    using var bridge = AssemblyDefinition.ReadAssembly(args[2]);
+    var calls = types.SelectMany(t => t.Methods).Where(m => m.HasBody).SelectMany(m => m.Body.Instructions)
+        .Where(i => i.OpCode == OpCodes.Call).Select(i => i.Operand).OfType<MethodReference>()
+        .Where(m => m.DeclaringType.Scope.Name == "VivifyMetalBridge").ToArray();
+    foreach (var name in new[] { "Load", "PrepareExisting", "PrepareAfterDownload", "SetDownloadConsentView", "RememberWaiter" }) {
+        var call = calls.Single(m => m.Name == name);
+        var target = bridge.MainModule.GetType(call.DeclaringType.FullName)?.Methods.Single(m => m.FullName == call.FullName);
+        if (target == null || !target.IsPublic || !target.IsStatic)
+            throw new InvalidOperationException("Missing bridge signature for " + name);
+    }
+    Console.WriteLine("Verified Vivify checked loader and automatic preparation entry points");
+    return;
+}
+if (args[0] == "verify-vivify-depth") {
+    if (args.Length != 3 || asm.Name.Name != "Vivify" || !uint.TryParse(args[2], out var expected) || expected == 0)
+        throw new ArgumentException("Expected Vivify.dll and a nonzero DepthBlit CRC");
+    var depth = types.Where(t => t.FullName.StartsWith("Vivify.Managers.DepthShaderManager/", StringComparison.Ordinal))
+        .SelectMany(t => t.Methods).Where(m => m.HasBody).SelectMany(m => m.Body.Instructions);
+    var load = depth.Single(i => i.OpCode == OpCodes.Call && i.Operand is MethodReference call &&
+        call.Name == "LoadFromMemoryAsync" && call.DeclaringType.Name == "DepthShaderManager");
+    if (load.Previous.OpCode != OpCodes.Ldc_I4 || unchecked((uint)(int)load.Previous.Operand) != expected)
+        throw new InvalidOperationException("Vivify depth loader does not use this resource CRC");
+    Console.WriteLine("Verified Vivify DepthBlit CRC " + expected);
+    return;
+}
 if (args[0] == "verify-ipa-plugin") {
     const string descriptor = ".manifest.json";
     var manifest = asm.MainModule.Resources.OfType<EmbeddedResource>()

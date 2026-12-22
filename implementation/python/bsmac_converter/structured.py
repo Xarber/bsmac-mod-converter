@@ -64,7 +64,7 @@ def translate_entry(entry):
     if not buffers:
         return original_translate(entry)
 
-    if sp.ver == 201708220:
+    if sp.ver in (201708220, 201802150):
         params = parse_legacy(sp)
     elif sp.ver == 201806140:
         params = parse_buffers(raw)[0]

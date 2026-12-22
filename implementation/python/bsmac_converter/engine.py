@@ -59,7 +59,7 @@ def needs_conversion(source):
     return backend.has_d3d_only_shaders(str(source))
 
 
-def prepare_map(source, backend, cache, index, maps, *, crc=None):
+def prepare_map(source, backend, cache, index, maps, *, crc=None, refresh=False):
     source, backend, cache, index, maps = (Path(p).resolve() for p in (source, backend, cache, index, maps))
     if source.name != MAP_BUNDLE or not source.is_relative_to(maps):
         raise ValueError('Auto preparation only accepts Vivify bundles inside the configured CustomLevels directory')
@@ -76,7 +76,8 @@ def prepare_map(source, backend, cache, index, maps, *, crc=None):
                 raise ValueError('The existing Metal derivative failed validation. Inspect its index entry.')
             if file_state(source) != stamp:
                 raise ValueError('The original bundle changed during validation')
-            return {'status': 'registered', 'derivative': current[4]}
+            if not refresh:
+                return {'status': 'registered', 'derivative': current[4]}
         if not needs_conversion(source):
             if file_state(source) != stamp:
                 raise ValueError('The original bundle changed during validation')
@@ -86,7 +87,11 @@ def prepare_map(source, backend, cache, index, maps, *, crc=None):
         if file_state(source) != stamp or validate_original(source) != original:
             raise ValueError('The original bundle or its metadata changed while preparing the derivative')
         row = derivative_row(original, derivative)
-        registered = {r[:2]: r for r in publish_rows(index, [row])}[original]
+        if current and refresh:
+            received = publish_rows(index, [row], replace=True, expected={original: current})
+        else:
+            received = publish_rows(index, [row])
+        registered = {r[:2]: r for r in received}[original]
         if derivative_row(original, registered[4]) != registered:
             raise ValueError('The selected derivative changed during registration')
         return {'status': 'converted', 'derivative': registered[4]}

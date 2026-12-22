@@ -24,6 +24,10 @@
     "looseEquipmentAutomaticPreparation": "implemented-runtime-pending",
     "nativeGameplay": "pending",
     "windowsPcPlugins": "implemented-runtime-pending",
+    "checkedGeometryProfiles": "six-profiles-runtime-pending",
+    "metalPipelineValidation": "implemented",
+    "desktopGraphicsPreset": "opt-in",
+    "remoteCosmeticSwitches": "implemented-runtime-pending",
     "metalConversionPlatform": "macos-arm64"
   },
   "distribution": {

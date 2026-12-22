@@ -129,6 +129,10 @@ def main():
             "bash", REPO / "scripts/stage-managed-compatibility.sh", scratch / "tool/AssemblyTool.dll",
             args.resources, bridges, args.stage, prepared,
         ], check=True)
+        subprocess.run([
+            worker, "-I", REPO / "scripts/stage-startup-shaders.py", args.resources, args.stage,
+            "--append-plan", "--backend", args.backend, "--assembly-tool", scratch / "tool/AssemblyTool.dll",
+        ], check=True)
 
 
 if __name__ == "__main__":
