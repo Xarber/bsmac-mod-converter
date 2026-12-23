@@ -182,3 +182,4 @@ T71 build gate. The shared change, regression fixtures, documentation, Swift typ
 - T75 · Implemented in a5ab41f. Native Camera2 screenshot verified two hands at floor markers, with the displayed menu sabers above them. Tracking mask zero confirmed. Physical reconnect and first-person visual checks remain open. Local build clean, managed checks passed, Python suite 61 passed and 7 skipped.
 - T76 · Supersedes T75 floor pose. Implemented standing rest beside the avatar, pending Camera2 visual check.
 - T76 · Verified 30afaae on native 1.40.8 with Camera2. Build clean, tracking mask zero, both hands visible at hip height. Physical controller transition untested.
+- T77 · In Progress · Move idle hands back 15 cm and rotate mirrored fingers downward. Check Camera2.

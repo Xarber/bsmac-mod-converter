@@ -33,3 +33,5 @@ Version 0.2.2 uses MenuPlayerController.leftController and rightController for F
 0.2.4 supersedes the anchor check. Desktop FPFC reported valid synthetic poses for both hands. Require XR device tracking per hand and otherwise use the game’s resting coordinates (±20 cm sideways, 5 cm above the tracking floor).
 
 0.2.5 supersedes the floor pose. Each untracked menu hand hangs beside the avatar, 28.5 cm out and 77 cm below eye level. Check that looking up or down leaves both hands beside the torso and connecting one controller takes over only that hand.
+
+0.2.6 shifts the resting hands 15 cm back from the previous pose and rolls each mirrored hand toward the floor. Check fingertip direction and hip alignment from behind.
