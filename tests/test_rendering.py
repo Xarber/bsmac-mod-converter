@@ -88,7 +88,8 @@ def test_geometry_decoder_and_bounds():
     assert stage.width == 3 and stage.vertices == 1
     msl, channels = geometry.vertex_setup("blade3", 0, stage)
     assert "vid % 3u" in msl and "finish(o)" in msl and "mtl_Position" in msl
-    assert struct.unpack_from("<II", channels) == (7, 3)
+    assert struct.unpack_from("<II", channels) == (23, 4)
+    assert "input.TEXCOORD0 != float2(-3.0f, float(wanted))" in msl
     with pytest.raises(ValueError, match="count"):
         geometry.vertex_setup("blade7", 0, stage)
     with pytest.raises(ValueError, match="count"):
@@ -144,17 +145,19 @@ def test_fusion_requires_hash_and_preserves_ordinary_passes(monkeypatch):
         geometry.verify_fusion(source, output, "blade3")
 
 
-def test_only_readability_may_change(monkeypatch):
-    raw = bytes([0, 42, 0])
-    mesh = SimpleNamespace(type=SimpleNamespace(name="Mesh"), get_raw_data=lambda: raw,
-                           read_typetree=lambda: {"m_IsReadable": False})
-    monkeypatch.setitem(geometry.READABLE, "blade3", {sha256(raw).hexdigest()})
-    assert geometry.readable_bytes(mesh, {"blade7"}) is None
-    mesh.save_typetree = lambda tree: setattr(mesh, "data", bytes([tree["m_IsReadable"], 42, 0]))
-    assert geometry.readable_bytes(mesh, {"blade3"}) == bytes([1, 42, 0])
-    mesh.save_typetree = lambda tree: setattr(mesh, "data", bytes([1, 42, 1]))
-    with pytest.raises(ValueError, match="mesh data"):
-        geometry.readable_bytes(mesh, {"blade3"})
+def test_streamed_data_verification():
+    from bsmac_converter.pipeline import _verify_streams
+
+    def bundle(payload):
+        return SimpleNamespace(file=SimpleNamespace(files=payload))
+
+    for stream in ("map.resS", "audio.resource"):
+        raw = bundle({"CAB": object(), stream: SimpleNamespace(bytes=b"vertices")})
+        _verify_streams(raw, bundle({"CAB": object(), stream: SimpleNamespace(bytes=b"vertices")}))
+        with pytest.raises(ValueError, match="resource"):
+            _verify_streams(raw, bundle({"CAB": object(), stream: SimpleNamespace(bytes=b"v")}))
+        with pytest.raises(ValueError, match="identities"):
+            _verify_streams(raw, bundle({"CAB": object()}))
 
 
 def test_round_rect_scalar_stride_and_tail():
@@ -171,3 +174,164 @@ def test_round_rect_scalar_stride_and_tail():
     assert repair_rounded_rect(source, []) == source
     with pytest.raises(ValueError, match="index"):
         repair_rounded_rect(source.replace("[i]", "[5]"), buffers)
+
+
+def test_checked_geometry_packets_and_crash_boundary(tmp_path):
+    from pathlib import Path
+    from bsmac_converter import mesh_inputs as inputs
+    from bsmac_converter.pipeline import convert_locked
+    from bsmac_converter.index import sha256 as digest
+
+    v = SimpleNamespace(x=0.0, y=0.0, z=0.0)
+    part = SimpleNamespace(indexCount=3, topology=0, firstByte=0, baseVertex=0)
+    obj = SimpleNamespace(m_Name="Plane", m_LocalAABB=SimpleNamespace(m_Center=v, m_Extent=v),
+                          m_SubMeshes=[part])
+    mesh = SimpleNamespace(m_Vertices=[(0, 0, 0), (1, 0, 0), (0, 1, 0)], m_Use16BitIndices=True,
+                           m_IndexBuffer=[0, 1, 2], m_Normals=[], m_Tangents=[], m_UV0=[])
+    key, record = inputs.encode_record("blade3", obj, mesh)
+    assert key == ("blade3", b"Plane") and record.endswith(struct.pack("<4I", 3, 0, 1, 2))
+    mesh.m_IndexBuffer[2] = 3
+    with pytest.raises(ValueError, match="topology"):
+        inputs.encode_record("blade3", obj, mesh)
+    mesh.m_IndexBuffer[:] = [0, 0, 0]
+    part.topology = 5
+    mesh.m_Vertices[:] = [(0, 0, 0)]
+    _, point = inputs.encode_record("quad4", obj, mesh)
+    assert point.endswith(struct.pack("<I", 3))
+    mesh.m_IndexBuffer[1] = 1
+    with pytest.raises(ValueError, match="particle"):
+        inputs.encode_record("quad4", obj, mesh)
+    mesh.m_Vertices[0] = (float("nan"), 0, 0)
+    with pytest.raises(ValueError, match="component"):
+        inputs.encode_record("quad4", obj, mesh)
+    source = tmp_path / "bundleWindows2021.vivify"
+    source.write_bytes(b"fixture")
+    out = tmp_path / "Converted" / "asset.bundle"
+    out.parent.mkdir()
+    out.write_bytes(b"reopened")
+    packet = out.with_name(inputs.FILENAME)
+    payload = b"BSMG" + struct.pack("<II", 1, 1) + record
+    info = {"sourceSha256": digest(source), "outputSha256": digest(out), "cacheKey": "fixture",
+            "geometryProfiles": ["blade3"], "geometryInputSha256": sha256(payload).hexdigest(),
+            "linkedMetalPipelines": 1}
+    (tmp_path / "receipt.json").write_text(json.dumps(info))
+
+    def reopen():
+        return convert_locked(source, tmp_path, tmp_path, "fixture", digest(source), False, 1)
+
+    with pytest.raises(ValueError, match="inputs"):
+        reopen()
+    packet.write_bytes(payload)
+    assert reopen() == out
+    packet.write_bytes(payload + b"bad")
+    with pytest.raises(ValueError, match="digest"):
+        reopen()
+    if sys.platform != "win32":
+        from bsmac_converter.engine import _current_inputs
+        with pytest.raises(ValueError, match="digest"):
+            _current_inputs(out, digest(out))
+        del info["geometryInputSha256"]
+        (tmp_path / "receipt.json").write_text(json.dumps(info))
+        assert not _current_inputs(out, digest(out))
+
+    runtime = Path(__file__).parents[1] / "implementation/tools/VivifyMetalBridge/GeometryPreparation.cs"
+    body = runtime.read_text() + runtime.with_name("GeometryExpansion.cs").read_text()
+    for member in ("GetTriangles(", "GetIndices(", "source.vertices", "original.vertices", ".isReadable",
+                   "GetVertices(", "GetNormals(", "GetUVs(", "GetTangents(", "GetIndexBuffer("):
+        assert member not in body
+    assert "BsmacMeshSHA256" in body and "GeometryInputs.Read" in body
+
+
+def test_guarded_map_programs(monkeypatch):
+    from bsmac_converter import map_repairs as fixes
+
+    dot = "u_xlat3.x = log2(u_xlat3.x); u_xlat3.x = u_xlat3.x * 50.0;"
+    note = dot + " u_xlat2.x = u_xlat2.x / u_xlat4;"
+    assert fixes.repair_math(note, b"other") == note
+    monkeypatch.setitem(fixes.PROGRAMS, sha256(b"test").hexdigest(), fixes._note)
+    safe = fixes.repair_math(note, b"test")
+    assert "log2(clamp(u_xlat3.x, " in safe and " / max(u_xlat4," in safe
+    for changed in (note + note, dot, note.replace("50.0", "51.0")):
+        with pytest.raises(ValueError):
+            fixes.repair_math(changed, b"test")
+    curve = "u_xlat2.x = rsqrt(u_xlat2.x); u_xlat2.x = float(1.0) / u_xlat2.x;"
+    assert fixes._veins(curve) == "u_xlat2.x = sqrt(max(u_xlat2.x, 0.0f));"
+    shaded = fixes._mountains("rsqrt(u_xlat1.x); log2(u_xlat2.x); u_xlat2.x = u_xlat2.x * FGlobals._ShadowHarshness;")
+    assert "rsqrt(max(u_xlat1.x," in shaded and "log2(clamp(u_xlat2.x," in shaded
+    edge = ("u_xlati7 = 0 - FGlobals._BlurSteps; FGlobals._BlurSteps + FGlobals._BlurSteps;"
+            "float(u_xlatu4); u_xlat2.xyz = u_xlat5.xyz / denom;")
+    bounded = fixes._edge(edge)
+    assert "float(max(u_xlatu4, 1u))" in bounded and bounded.count("FGlobals._BlurSteps") == 1
+    assert "as_type<float>(bsmacRaw)" in bounded and "bsmacRaw > 64" in bounded
+    with pytest.raises(ValueError):
+        fixes._edge(edge + "FGlobals._BlurSteps")
+    panel = fixes._panel("Mtl_FragmentOut output;")
+    assert "_Opacity < 0.1f" in panel and "float4(0.0f)" in panel
+
+
+def test_catalog_alias_only_for_known_input_and_exact_output(monkeypatch):
+    from bsmac_converter import map_repairs as fixes
+
+    data = {"m_Container": [(fixes.DEBRIS, 4)]}
+    encoded = lambda obj: json.dumps(obj).encode()
+    original = encoded(data)
+    updated = encoded({"m_Container": [(fixes.ALIAS, 4), (fixes.DEBRIS, 4)]})
+    reader = SimpleNamespace(get_raw_data=lambda: original, read_typetree=lambda: data, save_typetree=encoded)
+    fixes.alias_debris(reader)
+    assert encoded(data) == original and fixes.verify_catalog(original, original)
+    assert not fixes.verify_catalog(original, updated)
+    monkeypatch.setattr(fixes, "ORIGINAL", sha256(original).hexdigest())
+    monkeypatch.setattr(fixes, "ALIASED", sha256(updated).hexdigest())
+    fixes.alias_debris(reader)
+    assert encoded(data) == updated and fixes.verify_catalog(original, updated)
+    assert not fixes.verify_catalog(original, original)
+    with pytest.raises(ValueError, match="catalog"):
+        fixes.alias_debris(reader)
+    data["m_Container"] = [(fixes.DEBRIS, 7)]
+    with pytest.raises(ValueError, match="serialized"):
+        fixes.alias_debris(reader)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="macOS application storage uses POSIX locking")
+def test_store_retains_verified_geometry(tmp_path, monkeypatch):
+    import runpy
+    from pathlib import Path
+    from bsmac_converter import crc, index, mod_installer
+
+    app = tmp_path / "Test.app"
+    (app / "Contents/Resources").mkdir(parents=True)
+    source = tmp_path / "maps/Converted/asset.bundle"
+    source.parent.mkdir(parents=True)
+    source.write_bytes(b"synthetic bundle")
+    packet = source.parent / "geometry.bin"
+    packet.write_bytes(b"BSMG" + bytes(12))
+    monkeypatch.setattr(crc, "bundle_crc", lambda _: 220)
+    monkeypatch.setattr(mod_installer, "require_closed", lambda: None)
+    signs = []
+    monkeypatch.setattr(mod_installer, "sign", signs.append)
+    key = "a" * 64, 150
+    row = index.derivative_row(key, source)
+    table = tmp_path / "maps.tsv"
+    index.publish_rows(table, [row])
+    original = table.read_bytes()
+    receipt = source.parent.parent / "receipt.json"
+    info = {"schemaVersion": 3, "compatibility": "translated", "sourceSha256": key[0],
+            "outputSha256": row[3], "geometryProfiles": ["blade3"], "linkedMetalPipelines": 1,
+            "geometryInputSha256": index.sha256(packet)}
+    receipt.write_text(json.dumps(info))
+    script = Path(__file__).parents[1] / "scripts/store-registered-bundles.py"
+    monkeypatch.setattr(sys, "argv", [str(script), str(app), str(table)])
+    runpy.run_path(str(script))
+    stored = Path(index.read_index(table)[key][4])
+    assert stored.is_relative_to(app) and stored.name == "asset.bundle"
+    assert (stored.parent.parent / "receipt.json").read_bytes() == receipt.read_bytes()
+    copied = stored.parent / packet.name
+    assert copied.read_bytes() == packet.read_bytes()
+    assert next(tmp_path.glob("*.previous.tsv")).read_bytes() == original
+    runpy.run_path(str(script))
+    assert signs == [app, app]
+    prior = table.read_bytes()
+    copied.write_bytes(b"altered" + bytes(24))
+    with pytest.raises(ValueError, match="digest"):
+        runpy.run_path(str(script))
+    assert table.read_bytes() == prior and len(signs) == 2

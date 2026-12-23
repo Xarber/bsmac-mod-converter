@@ -31,29 +31,48 @@ def cache_key(source, backend):
         Path(source).name == 'bundleWindows2021.vivify',
     ]).encode()).hexdigest()
 
+def _verify_streams(old, new):
+    # Serialized Mesh/Texture objects often hold just a reference into a
+    # sibling file. Check its contents independently of the object records.
+    left, right = old.file.files, new.file.files
+    if left.keys() != right.keys():
+        raise ValueError('Bundle file identities changed')
+    for key in left:
+        if key.lower().endswith(('.ress', '.resource')) and left[key].bytes != right[key].bytes:
+            raise ValueError('Streamed resource data changed')
+
+
 def verify_bundle(original, converted, *, experimental=False):
     import UnityPy
     from . import legacy
     old = UnityPy.load(str(original))
     new = UnityPy.load(str(converted))
+    _verify_streams(old, new)
     before = {o.path_id: o for o in old.objects}
     after = {o.path_id: o for o in new.objects}
     if before.keys() != after.keys():
         raise ValueError('Bundle object identities changed')
-    from .geometry import profile, readable_bytes, verify_fusion
+    from .geometry import profile, verify_fusion
+    from . import mesh_inputs, map_repairs
     fused = {ident: kind for ident, obj in before.items()
              if obj.type.name == "Shader" and (kind := profile(obj, obj.read_typetree()))
              and 14 in after[ident].read_typetree()["platforms"]}
-    kinds = set(fused.values())
+    if fused:
+        payload = mesh_inputs.build(old, set(fused.values()), original)
+        wanted = hashlib.sha256(payload).hexdigest()
+        mesh_inputs.checked_digest(Path(converted).parent, wanted)
     shaders = 0
     for ident, obj in before.items():
         target = after[ident]
         if obj.type.name != target.type.name:
             raise ValueError('Bundle object type changed')
+        if obj.type.name == 'AssetBundle' and Path(original).name == 'bundleWindows2021.vivify':
+            if not map_repairs.verify_catalog(obj.get_raw_data(), target.get_raw_data()):
+                raise ValueError('Asset catalog changed outside the verified alias')
+            continue
         if obj.type.name != 'Shader':
-            expected = readable_bytes(obj, kinds)
-            if (obj.get_raw_data() if expected is None else expected) != target.get_raw_data():
-                raise ValueError('Non-shader asset changed outside the checked mesh readability flag')
+            if obj.get_raw_data() != target.get_raw_data():
+                raise ValueError('Non-shader asset changed')
             continue
         a, b = obj.read_typetree(), target.read_typetree()
         if 4 not in a['platforms'] or 14 in a['platforms']:
@@ -68,6 +87,9 @@ def verify_bundle(original, converted, *, experimental=False):
             raise ValueError('Original Direct3D bytecode changed')
         if ident in fused:
             verify_fusion(a, b, fused[ident])
+            tags = b['m_ParsedForm']['m_SubShaders'][0]['m_Tags']['tags']
+            if [value for key, value in tags if key == 'BsmacMeshSHA256'] != [wanted]:
+                raise ValueError('Geometry input tag mismatch')
         shaders += 1
     if shaders == 0:
         raise ValueError('No supported shader evidence')
@@ -109,6 +131,9 @@ def convert_locked(source, backend, folder, key, source_hash, experimental, time
         info = json.loads(receipt.read_text())
         if (info.get('sourceSha256') == source_hash and info.get('cacheKey') == key
                 and info.get('outputSha256') == sha256(result)):
+            if check_map and info.get('geometryProfiles'):
+                from .mesh_inputs import checked_digest
+                checked_digest(result.parent, info.get('geometryInputSha256'))
             if not check_map or info.get('linkedMetalPipelines', 0) > 0:
                 return result
             raise ValueError('Map cache has no verified pipeline receipt')
@@ -148,7 +173,11 @@ def convert_locked(source, backend, folder, key, source_hash, experimental, time
     if check_map and (evidence.get('outputSha256') != sha256(result) or evidence.get('samples') != 4
                       or not isinstance(evidence.get('pipelineCount'), int) or evidence['pipelineCount'] < 1):
         raise ValueError('Missing or inconsistent serialized Metal pipeline validation')
+    if check_map and any(s.get('stageFusion') for s in report):
+        from .mesh_inputs import checked_digest
+        checked_digest(result.parent, evidence.get('geometryInputSha256'))
     atomic_json(receipt, {'schemaVersion': 3, 'sourceSha256': source_hash,
+        'geometryInputSha256': evidence.get('geometryInputSha256'),
         'linkedMetalPipelines': evidence.get('pipelineCount'),
         'geometryProfiles': sorted({s['stageFusion'] for s in report if s.get('stageFusion')}),
         'outputSha256': sha256(result), 'cacheKey': key, 'verifiedShaders': count,

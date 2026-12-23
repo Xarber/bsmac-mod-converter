@@ -33,11 +33,26 @@ namespace Bsmac {
             return indices;
         }
 
+        // Unity may retain a nonzero GPU index count after removing both
+        // CPU arrays. Reject an incomplete read before expanding any surface.
+        internal static int FaceCount(int[] indices, uint expected, int actualVertices, int vertices) {
+            if (indices == null || indices.Length != expected || expected == 0 || expected % 3 != 0 ||
+                actualVertices <= 0 || actualVertices != vertices)
+                throw new ArgumentException($"Incomplete mesh, CPU indices {indices?.Length ?? 0}/{expected}, " +
+                    $"CPU vertices {actualVertices}/{vertices}");
+            foreach (int i in indices) {
+                if ((uint)i >= (uint)vertices) throw new ArgumentException("Surface index outside vertex array");
+            }
+            return indices.Length / 3;
+        }
+
         // Positions of grass roots in barycentric coordinates. Point-output
         // domains use lattice sites. Triangle-output domains use cell centers.
         internal static (float a, float b, float c)[] Roots(int triangles, float uniform, bool points) {
-            if (triangles <= 0 || triangles > MaxGrass || float.IsNaN(uniform) || float.IsInfinity(uniform))
-                throw new ArgumentOutOfRangeException(nameof(triangles));
+            if (triangles <= 0 || triangles > MaxGrass)
+                throw new ArgumentOutOfRangeException(nameof(triangles), triangles, "Unexpected grass face count");
+            if (float.IsNaN(uniform) || float.IsInfinity(uniform))
+                throw new ArgumentOutOfRangeException(nameof(uniform), uniform, "Nonfinite tessellation");
             int n = (int)Math.Ceiling(Math.Max(1f, Math.Min(uniform, 32f)));
             int perFace = MaxGrass / triangles;
             while (n > 1 && (points ? (n + 1) * (n + 2) / 2 : n * n) > perFace) n--;

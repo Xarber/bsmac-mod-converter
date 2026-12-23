@@ -59,6 +59,25 @@ def needs_conversion(source):
     return backend.has_d3d_only_shaders(str(source))
 
 
+def _current_inputs(path, digest):
+    """Refresh old fused registrations that predate verified CPU input packets."""
+    receipt = Path(path).parent.parent / 'receipt.json'
+    if Path(path).name != 'asset.bundle' or not receipt.is_file():
+        return True
+    if receipt.is_symlink() or receipt.stat().st_size > 16384:
+        raise ValueError('Unsafe map receipt')
+    info = json.loads(receipt.read_text())
+    if not info.get('geometryProfiles'):
+        return True
+    if info.get('outputSha256') != digest:
+        raise ValueError('The geometry receipt does not match the derivative')
+    if not info.get('geometryInputSha256'):
+        return False
+    from .mesh_inputs import checked_digest
+    checked_digest(Path(path).parent, info['geometryInputSha256'])
+    return True
+
+
 def prepare_map(source, backend, cache, index, maps, *, crc=None, refresh=False):
     source, backend, cache, index, maps = (Path(p).resolve() for p in (source, backend, cache, index, maps))
     if source.name != MAP_BUNDLE or not source.is_relative_to(maps):
@@ -76,8 +95,9 @@ def prepare_map(source, backend, cache, index, maps, *, crc=None, refresh=False)
                 raise ValueError('The existing Metal derivative failed validation. Inspect its index entry.')
             if file_state(source) != stamp:
                 raise ValueError('The original bundle changed during validation')
-            if not refresh:
+            if not refresh and _current_inputs(current[4], current[3]):
                 return {'status': 'registered', 'derivative': current[4]}
+            refresh = True
         if not needs_conversion(source):
             if file_state(source) != stamp:
                 raise ValueError('The original bundle changed during validation')

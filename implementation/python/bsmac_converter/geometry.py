@@ -43,9 +43,13 @@ def vertex_setup(kind, pass_index, program):
         lines += ["v[0][0] = input.POSITION0;",
                   "v[0][1].y = as_type<float>(mtl_InstanceID & 1u);"]
     elif kind in ("blade3", "blade7"):
-        inputs += [("float3", "NORMAL0"), ("float4", "TANGENT0")]
-        channels += [1, 2]
-        lines += ["v[0][0] = input.POSITION0;", "v[0][1].xyz = input.NORMAL0;",
+        # No source grass domain consumes UV0. Mark the prepared roots
+        # with (-width, corner) so a missed prefab never draws an original
+        # terrain triangle as three unrelated, animated blade vertices.
+        inputs += [("float3", "NORMAL0"), ("float4", "TANGENT0"), ("float2", "TEXCOORD0")]
+        channels += [1, 2, 4]
+        lines += [f"if (any(input.TEXCOORD0 != float2(-{program.width}.0f, float(wanted)))) return clipped;",
+                  "v[0][0] = input.POSITION0;", "v[0][1].xyz = input.NORMAL0;",
                   "v[0][2] = input.TANGENT0;", "v[0][3].x = as_type<float>(mtl_InstanceID);"]
     else:
         require(program.vertices == 3, "expected triangle")
@@ -205,7 +209,7 @@ def lowered_modern(p, kind, pass_index, rows, store):
     p["m_Platforms"] = [14]
 
 
-def lower_shader(d, kind, rows, nested, shader_dir):
+def lower_shader(d, kind, rows, nested, shader_dir, mesh_digest):
     from bsmac.shaders import ushader
     from .legacy import append_platform, build_table, read_platform
     modern = "stageCounts" in d
@@ -228,6 +232,7 @@ def lower_shader(d, kind, rows, nested, shader_dir):
     if not any(k == "DisableBatching" for k, _ in tags):
         tags.append(("DisableBatching", "true"))
     tags.append(("BsmacGeometry", kind))
+    tags.append(("BsmacMeshSHA256", mesh_digest))
     for i, p in enumerate(sub["m_Passes"]):
         (lowered_modern if modern else lowered_legacy)(p, kind, i, rows, store)
         p["m_ProgramMask"] = 6
@@ -238,44 +243,6 @@ def lower_shader(d, kind, rows, nested, shader_dir):
     append_platform(d, segments, nested)
     require(read_platform(d, 14)[0] == blobs, "geometry table round trip")
     return sorted(files), {"translated": len(files), "stageFusion": kind, "unsupported": 0}
-
-
-# Only these eight meshes need CPU access in the derived bundle. Unity keeps
-# the original vertex/index data for other renderers sharing each source mesh.
-READABLE = {
-    "blade3": {
-        "da839346150584d6af6c024f3d9a9aa9f6ba3af80ec8e22f4153c57afd24ed34",
-        "efe004fbd25bbce8d3b85544ec92c05bbc9e5771801757da0ba0e7ba79da106b",
-    },
-    "blade7": {"addb812bf142237448be34fae580710f93f7a8a517d66f1f6d50be54b5e84178"},
-    "cut12": {
-        "bf28940a5e545f0e637bbef5bc6f74d7505299b3b3b82f4b037b9c727e92cede",
-        "ecac2c46528fdab4db72806e2d46aea9cfa6be2b0cddcf2228702e34703fa363",
-    },
-    "outline12": {"ab89d40ae1f77e84240c85b6f34b88f9c3020d8af50f1cf1ebe05fdd4b599373"},
-    "light8": {
-        "a481070686b280200e11b42df9b8ff64f24f1f89fc65e5990816f8bc8a11c0b9",
-        "f719ae7928c8d96cd4a61b4e373300c5d11785ef3d95e9b66c3930568bcc3b74",
-    },
-}
-
-
-def readable_bytes(obj, kinds):
-    """The sole permitted mesh change is one 0 -> 1 m_IsReadable byte."""
-    if obj.type.name != "Mesh" or not kinds:
-        return None
-    original = obj.get_raw_data()
-    digest = sha256(original).hexdigest()
-    if not any(digest in READABLE.get(kind, ()) for kind in kinds):
-        return None
-    tree = obj.read_typetree()
-    require(not tree["m_IsReadable"], "unexpected mesh readability")
-    tree["m_IsReadable"] = True
-    obj.save_typetree(tree)
-    require(len(original) == len(obj.data) and
-            [(a, b) for a, b in zip(original, obj.data) if a != b] == [(0, 1)],
-            "unexpected mesh data change")
-    return obj.data
 
 
 def verify_fusion(source, output, kind):

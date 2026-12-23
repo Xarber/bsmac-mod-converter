@@ -6,6 +6,7 @@ import UnityPy
 from UnityPy.helpers import CompressionHelper
 from bsmac.shaders import ushader, pblob, convert, translate as T, metalgen
 from .msl import repair_unsigned_offsets, repair_rounded_rect
+from . import map_repairs
 ROOT = Path("cache")
 DEST = ROOT / "Converted"
 
@@ -64,7 +65,7 @@ def translate_legacy(sp, params):
     msl, reflection = T.translate(
         sp, params, {}, []
     )
-    msl = repair_unsigned_offsets(msl)
+    msl = map_repairs.repair_math(repair_unsigned_offsets(msl), dxbc)
 
     vs = sp.type in ushader.D3D_VS
     if not vs and "_SmoothCorners" in msl:
@@ -562,8 +563,10 @@ def process(source, *, experimental=False):
     shader_dir = ROOT / "MSL" / source.stem
     shader_dir.mkdir(parents=True, exist_ok=True)
 
-    from .geometry import lower_shader, profile, readable_bytes
-    fused = set()
+    from hashlib import sha256
+    from .geometry import lower_shader, profile
+    from . import mesh_inputs
+    mesh_digest = None
     records = {}
     metal_files = []
     report = []
@@ -594,12 +597,21 @@ def process(source, *, experimental=False):
 
         kind = profile(obj, d)
         if kind:
-            paths, counts = lower_shader(d, kind, entries, nested, shader_dir)
+            if mesh_digest is None:
+                profiles = {profile(item, item.read_typetree()) for item in env.objects
+                            if item.type.name == "Shader"} - {None}
+                payload = mesh_inputs.build(env, profiles, source)
+                mesh_digest = sha256(payload).hexdigest()
+                packet = DEST / mesh_inputs.FILENAME
+                staged = packet.with_suffix(".tmp")
+                staged.write_bytes(payload)
+                staged.chmod(0o600)
+                staged.replace(packet)
+            paths, counts = lower_shader(d, kind, entries, nested, shader_dir, mesh_digest)
             report.append({"shader": name, **counts})
             metal_files.extend(paths)
             records[obj.path_id] = (original, read_platform(d, 14)[1])
             obj.save_typetree(d)
-            fused.add(kind)
             continue
 
         if versions == {202012090}:
@@ -664,10 +676,10 @@ def process(source, *, experimental=False):
         print("No shaders converted")
         return
 
-    if fused:
-        for obj in env.objects:
-            readable_bytes(obj, fused)
-
+    if source.name == "bundleWindows2021.vivify":
+        for item in env.objects:
+            if item.type.name == "AssetBundle":
+                map_repairs.alias_debris(item)
     temp = output.with_suffix(".tmp")
     temp.write_bytes(env.file.save(packer="lz4"))
 
@@ -697,7 +709,6 @@ def process(source, *, experimental=False):
 
     # Link every referenced pair on the installed Metal driver. Extra table
     # entries without a pass reference still need library compilation.
-    from hashlib import sha256
     import os
     compiler = os.environ.get("BSMAC_METAL_COMPILER")
     command = ([compiler] if compiler else [
@@ -716,7 +727,7 @@ def process(source, *, experimental=False):
         subprocess.run([*command, "--manifest", str(compiler_list)], check=True)
     if check_map:
         (ROOT / "metal-validation.json").write_text(json.dumps({
-            "pipelineCount": len(pairs), "samples": 4,
+            "pipelineCount": len(pairs), "samples": 4, "geometryInputSha256": mesh_digest,
             "outputSha256": sha256(temp.read_bytes()).hexdigest()
         }))
 

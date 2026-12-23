@@ -96,12 +96,12 @@ func makeState(_ pair: Pair, _ folder: URL, blades: Bool = false, packed: Bool =
         layout.attributes[2].format = .float4
         layout.attributes[2].bufferIndex = 30
         layout.attributes[2].offset = 28
-        layout.layouts[30].stride = 44
-    }
-    if packed {
         layout.attributes[3].format = .float2
         layout.attributes[3].bufferIndex = 30
         layout.attributes[3].offset = 44
+        layout.layouts[30].stride = 52
+    }
+    if packed {
         for i in 4..<10 {
             layout.attributes[i].format = .float4
             layout.attributes[i].bufferIndex = 30
@@ -185,7 +185,10 @@ func grass(_ file: URL, long: Bool = false) throws {
         for col in 0..<4 {
             let x = Float(col) * 0.45 - 0.7
             let y = Float(row) * 0.45 - 0.85
-            for _ in 0..<(long ? 7 : 3) { vertices += [x, y, 0.5, 1, 0, 1, 0, 1, 0, 0, -1] }
+            let width = long ? 7 : 3
+            for i in 0..<width {
+                vertices += [x, y, 0.5, 1, 0, 1, 0, 1, 0, 0, -1, -Float(width), Float(i)]
+            }
         }
     }
     let wind = texture(.rgba16Float, 1, cpu: true)
@@ -196,8 +199,16 @@ func grass(_ file: URL, long: Bool = false) throws {
         let prefix = (long ? "Bytesized" : "Roystan") + "/Grass s0 p0 v\(layers - 1) "
         guard let pair = list.first(where: { $0.label.hasPrefix(prefix) }) else { throw Check.failed(prefix) }
         let state = try makeState(pair, file.deletingLastPathComponent(), blades: true)
-        for (distant, strength) in [(false, Float(0)), (false, Float(0.25)), (true, Float(0.25))] {
+        for (distant, prepared, strength) in [(false, true, Float(0)), (false, true, 0.25),
+                                               (true, true, 0.25), (false, false, 0.25)] {
             if long && distant { continue }
+            var input = vertices
+            if !prepared {
+                for i in stride(from: 11, to: input.count, by: 13) {
+                    input[i] = 0.5
+                    input[i + 1] = 0.5
+                }
+            }
             var cb = [[Float]](repeating: [Float](repeating: 0, count: 272), count: 4)
             if long {
                 cb[0][9] = 20
@@ -233,11 +244,13 @@ func grass(_ file: URL, long: Bool = false) throws {
             pass.renderTargetArrayLength = layers
             pass.colorAttachments[0].texture = out
             pass.colorAttachments[0].loadAction = .clear
+            pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0)
             pass.colorAttachments[0].storeAction = .store
             let cmd = queue.makeCommandBuffer()!
             let enc = cmd.makeRenderCommandEncoder(descriptor: pass)!
             enc.setRenderPipelineState(state)
-            vertices.withUnsafeBytes { enc.setVertexBytes($0.baseAddress!, length: $0.count, index: 30) }
+            let vb = input.withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: $0.count)! }
+            enc.setVertexBuffer(vb, offset: 0, index: 30)
             for i in 0..<4 {
                 cb[i].withUnsafeBytes { enc.setVertexBytes($0.baseAddress!, length: $0.count, index: i) }
             }
@@ -246,7 +259,7 @@ func grass(_ file: URL, long: Bool = false) throws {
             enc.setVertexTexture(wind, index: 0)
             if long {
                 var indices = [UInt32]()
-                for start in stride(from: UInt32(0), to: UInt32(vertices.count / 11), by: 7) {
+                for start in stride(from: UInt32(0), to: UInt32(vertices.count / 13), by: 7) {
                     for i in UInt32(0)..<5 {
                         let shift = i & 1
                         indices += [start + i + shift, start + i + 1 - shift, start + i + 2]
@@ -256,7 +269,7 @@ func grass(_ file: URL, long: Bool = false) throws {
                 enc.drawIndexedPrimitives(type: .triangle, indexCount: indices.count, indexType: .uint32,
                                           indexBuffer: indexBuffer, indexBufferOffset: 0, instanceCount: layers)
             } else {
-                enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: vertices.count / 11, instanceCount: layers)
+                enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: vertices.count / 13, instanceCount: layers)
             }
             enc.endEncoding()
             try waitForGPU(cmd)
@@ -264,7 +277,7 @@ func grass(_ file: URL, long: Bool = false) throws {
                 let rgba = pixels(out, eye)
                 let lit = stride(from: 1, to: rgba.count, by: 4).filter { rgba[$0] >= 0.5 }.count
                 let other = stride(from: 0, to: rgba.count, by: 4).filter { rgba[$0] != 0 || rgba[$0 + 2] != 0 }
-                try check(other.isEmpty && (distant ? lit == 0 : lit >= 5), "\(prefix) eye \(eye) strength \(strength) distant \(distant) lit \(lit)")
+                try check(other.isEmpty && (distant || !prepared ? rgba.allSatisfy { $0 == 0 } : lit >= 5), "\(prefix) eye \(eye) strength \(strength) distant \(distant) lit \(lit)")
             }
         }
         print(long ? "Verified seven-vertex grass strips, layers" : "Verified grass color and distance culling, layers", layers)
@@ -528,10 +541,223 @@ func testExpanded(_ dissolve: URL, _ screen: URL) throws {
     }
 }
 
+// Feed synthetic, non-degenerate directions to the map fragment programs.
+// The draw covers both sides of a two-sided note and both eyes, independent
+// of FPFC camera pose and available meshes.
+func shade(_ file: URL, name: String, variant: Int, fields: String, setup: String,
+           inputs: [[Float]], lit: Bool = false) throws -> [[Float]] {
+    let list = try JSONDecoder().decode([Pair].self, from: Data(contentsOf: file))
+    guard let pair = list.first(where: { $0.label.hasPrefix(name + " ") && $0.label.hasSuffix(" f\(variant)") }),
+          pair.fragment.count == 64, pair.fragment.allSatisfy({ $0.isHexDigit }) else { throw Check.failed(name) }
+    let source = try String(contentsOf: file.deletingLastPathComponent().appendingPathComponent(pair.fragment + ".metal"), encoding: .utf8)
+    let vertex = """
+    #include <metal_stdlib>
+    using namespace metal;
+    struct V { float4 pos [[position]]; uint layer [[render_target_array_index]]; \(fields) };
+    vertex V probe(uint id [[vertex_id]], uint eye [[instance_id]]) {
+        V v;
+        float2 uv = float2(id == 1 ? 2 : 0, id == 2 ? 2 : 0);
+        v.pos = float4(uv * 2 - 1, 0.5f, 1.0f);
+        v.layer = eye;
+        \(setup)
+        return v;
+    }
+    """
+    let constants = MTLFunctionConstantValues()
+    var mask: UInt32 = 0x76543210
+    constants.setConstantValue(&mask, type: .uint, index: 1)
+    let d = MTLRenderPipelineDescriptor()
+    d.vertexFunction = try device.makeLibrary(source:vertex,options:nil).makeFunction(name:"probe")
+    d.fragmentFunction = try device.makeLibrary(source:source,options:nil).makeFunction(name:"xlatMtlMain",constantValues:constants)
+    d.colorAttachments[0].pixelFormat = .rgba16Float
+    d.inputPrimitiveTopology = .triangle
+    let state = try device.makeRenderPipelineState(descriptor:d)
+    let layers = variant % 2 + 1
+    let output = texture(.rgba16Float, layers, cpu:true)
+    let pass = MTLRenderPassDescriptor()
+    pass.renderTargetArrayLength = layers
+    pass.colorAttachments[0].texture = output
+    pass.colorAttachments[0].loadAction = .clear
+    pass.colorAttachments[0].storeAction = .store
+    let cmd = queue.makeCommandBuffer()!
+    let enc = cmd.makeRenderCommandEncoder(descriptor:pass)!
+    enc.setRenderPipelineState(state)
+    for (i, values) in inputs.enumerated() {
+        var padded = values
+        padded += [Float](repeating:0,count:320-padded.count)
+        padded.withUnsafeBytes { enc.setFragmentBytes($0.baseAddress!,length:$0.count,index:i) }
+    }
+    if lit {
+        let cube = MTLTextureDescriptor.textureCubeDescriptor(pixelFormat:.rgba8Unorm, size:1, mipmapped:false)
+        cube.storageMode = .shared
+        let image = device.makeTexture(descriptor:cube)!
+        for i in 0..<6 {
+            var grey: UInt32 = 0xff808080
+            image.replace(region:MTLRegionMake2D(0,0,1,1), mipmapLevel:0, slice:i, withBytes:&grey,bytesPerRow:4,bytesPerImage:4)
+        }
+        enc.setFragmentTexture(image,index:0)
+        enc.setFragmentSamplerState(device.makeSamplerState(descriptor:MTLSamplerDescriptor()), index:0)
+    }
+    enc.drawPrimitives(type:.triangle, vertexStart:0, vertexCount:3,instanceCount:layers)
+    enc.endEncoding()
+    try waitForGPU(cmd)
+    return (0..<layers).map { pixels(output,$0) }
+}
+
+// Read back positions immediately before rasterization. A clipped triangle
+// can look like a passing black image even if the vertex positions were NaN.
+func checkInflection(_ file: URL, layers: Int) throws {
+    let list = try JSONDecoder().decode([Pair].self, from: Data(contentsOf: file))
+    let label = "You/EndingVeins s0 p0 v\(layers - 1) "
+    guard let pair = list.first(where: { $0.label.hasPrefix(label) }),
+          pair.vertex.count == 64, pair.vertex.allSatisfy({ $0.isHexDigit }) else { throw Check.failed(label) }
+    let fileURL = file.deletingLastPathComponent().appendingPathComponent(pair.vertex + ".metal")
+    let slice = layers == 2 ? "uint(output.mtl_Layer)" : "0u"
+    let source = try String(contentsOf: fileURL, encoding: .utf8)
+        .replacingOccurrences(of: "vertex Mtl_VertexOut xlatMtlMain(", with:
+            "vertex Mtl_VertexOut xlatMtlMain(uint vid [[vertex_id]], device float4* captured [[buffer(27)]], ")
+        .replacingOccurrences(of: "return output;", with:
+            "captured[3u * \(slice) + vid] = output.mtl_Position; return output;")
+    let d = MTLRenderPipelineDescriptor()
+    var enabled = true
+    let constants = MTLFunctionConstantValues()
+    constants.setConstantValue(&enabled, type: .bool, index: 4)
+    d.vertexFunction = try device.makeLibrary(source: source, options: nil)
+        .makeFunction(name: "xlatMtlMain", constantValues: constants)
+    d.colorAttachments[0].pixelFormat = .rgba16Float
+    d.fragmentFunction = try device.makeLibrary(source: """
+        #include <metal_stdlib>
+        using namespace metal;
+        fragment float4 plain() { return float4(1.0); }
+        """, options: nil).makeFunction(name: "plain")
+    d.inputPrimitiveTopology = .triangle
+    let layout = MTLVertexDescriptor()
+    layout.attributes[0].format = .float4
+    layout.attributes[0].bufferIndex = 30
+    layout.attributes[1].format = .float2
+    layout.attributes[1].bufferIndex = 30
+    layout.attributes[1].offset = 16
+    layout.layouts[30].stride = 24
+    d.vertexDescriptor = layout
+    let state = try device.makeRenderPipelineState(descriptor: d)
+    let pass = MTLRenderPassDescriptor()
+    pass.colorAttachments[0].texture = texture(.rgba16Float, layers)
+    pass.colorAttachments[0].loadAction = .clear
+    pass.colorAttachments[0].storeAction = .dontCare
+    pass.renderTargetArrayLength = layers
+    let cmd = queue.makeCommandBuffer()!
+    let enc = cmd.makeRenderCommandEncoder(descriptor: pass)!
+    enc.setRenderPipelineState(state)
+    let vertices: [Float] = [1, -220, 4, 1, 0, 0, 1, -101, 2, 1, 1, 0, 2, 25, 1, 1, 0, 1]
+    var cb = [[Float]](repeating: [Float](repeating: 0, count: 272), count: 4)
+    cb[0][9] = 479
+    cb[0][11] = -100
+    cb[0][12] = -357
+    cb[0][13] = 9
+    cb[1][1] = 110
+    for j in 0..<4 {
+        for offset in [0, 16] { cb[2][offset + 5*j] = 1 }
+        for offset in [68, 96, 112] { cb[3][offset + 5*j] = 1 }
+    }
+    let capture = device.makeBuffer(length: layers * 48, options: .storageModeShared)!
+    memset(capture.contents(), 0, capture.length)
+    enc.setVertexBuffer(capture, offset: 0, index: 27)
+    for (i, data) in cb.enumerated() {
+        data.withUnsafeBytes { enc.setVertexBytes($0.baseAddress!, length: $0.count, index: i) }
+    }
+    vertices.withUnsafeBytes { enc.setVertexBytes($0.baseAddress!, length: $0.count, index: 30) }
+    enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3, instanceCount: layers)
+    enc.endEncoding()
+    try waitForGPU(cmd)
+    let result = Array(UnsafeBufferPointer(start: capture.contents().assumingMemoryBound(to: Float.self), count: 12 * layers))
+    for i in stride(from: 0, to: result.count, by: 4) {
+        try check(result[i..<(i+4)].allSatisfy(\.isFinite) && abs(result[i+3] - 1) < 0.001,
+                  "\(label) invalid position at \(i / 4)")
+    }
+    print("Verified ending scene positions across the inflection point, layers", layers)
+}
+
+func checkColors(_ song: URL, notes: URL) throws {
+    let offsets = [Float](repeating: 0, count: 8)
+    let name = "Vivify/CustomObjects/CustomNote"
+    let fields = "float3 p [[user(TEXCOORD0)]]; float f [[user(TEXCOORD3)]]; " +
+                 "float3 n [[user(TEXCOORD1)]]; float3 d [[user(TEXCOORD2)]];"
+    let list = try JSONDecoder().decode([Pair].self, from: Data(contentsOf: song))
+    for layer in 0...1 {
+        for instanced in [false, true] {
+            let id = instanced ? " uint i [[user(SV_InstanceID0)]];" : ""
+            let variant = 4 + layer + (instanced ? 2 : 0)
+            for sign in [-1, 1] {
+                let setup = "v.p = float3(uv*0.02, 0.1); v.f = 0; v.n = float3(0,0,1); " +
+                            "v.d = float3(0,0,\(sign));" + (instanced ? " v.i = eye;" : "")
+                let props: [Float] = [0.2, 0.6, 0.9, 0]
+                let globals = offsets + [0, 0, 0, 0, 0, 0.02, 1]
+                let slices = try shade(notes, name: name, variant: variant, fields: fields + id, setup: setup,
+                                       inputs: instanced ? [globals, [0], props] : [globals, props], lit: true)
+                for rgba in slices {
+                    try check(rgba.allSatisfy(\.isFinite) && rgba[0] > 0 && rgba[0] < rgba[1] && rgba[1] < rgba[2],
+                              "Lost note color on side \(sign) in f\(variant)")
+                    try check(abs(rgba[2] - (sign < 0 ? 1.18 : 0.18)) < 0.002, "Unexpected note brightness")
+                }
+            }
+        }
+        let count = layer + 1
+        print("Verified two-sided note colors, ordinary and instanced, layers", count)
+        try checkInflection(song, layers: count)
+        let black = texture(.rgba16Float, count, cpu: true)
+        let zeros = [UInt16](repeating: 0, count: edge * edge * 4)
+        for slice in 0..<count {
+            zeros.withUnsafeBytes {
+                black.replace(region: region, mipmapLevel: 0, slice: slice, withBytes: $0.baseAddress!,
+                              bytesPerRow: edge * 8, bytesPerImage: edge * edge * 8)
+            }
+        }
+        let prefix = "You/EdgeHighlights s0 p0 v\(layer) "
+        guard let pair = list.first(where: { $0.label.hasPrefix(prefix) }) else { throw Check.failed(prefix) }
+        let state = try makeState(pair, song.deletingLastPathComponent())
+        for steps: Float in [0, Float(bitPattern: 1), 1.59, Float(bitPattern: UInt32.max)] {
+            let out = try draw(state, black, count, offsets + [0.138, steps, 0.058, 0])
+            for i in 0..<count {
+                try check(pixels(out, i).allSatisfy { $0 == 0 }, "Black source changed during blur")
+            }
+        }
+        for opacity: Float in [0, 0.05, 0.5, 1] {
+            let panels = try shade(song, name: "You/BuildupPanel", variant: 2 + layer,
+                                   fields: "float2 uv [[user(TEXCOORD0)]];", setup: "v.uv = uv;",
+                                   inputs: [offsets + [12.5, opacity, 20.4], [0, 93]])
+            for values in panels {
+                try check(values.allSatisfy(\.isFinite), "Nonfinite panel")
+                try check(opacity < 0.1 ? values.allSatisfy { $0 == 0 } : values.contains { $0 > 0 },
+                          "Incorrect buildup fade")
+            }
+        }
+        print("Verified black blur source, zero samples and panel fade, layers", count)
+        var last: [Float]?
+        for time: Float in [100, 100.02, 100.04, 100.06] {
+            let slices = try shade(song, name: "You/EndingMountains", variant: 2 + layer,
+                                   fields: "float3 n [[user(TEXCOORD0)]]; float4 p [[user(TEXCOORD1)]];",
+                                   setup: "v.n = float3(0,0,1); v.p = float4((uv-0.5f)*100.0f,355,1);",
+                                   inputs: [offsets + [0,0,0,0,52.5,-43.1,419.82,241.9,1,1,1,0.888,11.04,
+                                                       0.435,0.435,0.529,0.031,504.1], [0,time], [0]])
+            for values in slices {
+                try check(values.allSatisfy(\.isFinite) && values.contains { $0 > 0.001 }, "Missing mountain light")
+                if let prior = last {
+                    try check(zip(values, prior).allSatisfy { abs($0 - $1) < 0.01 }, "Abrupt mountain light change")
+                }
+            }
+            last = slices.first
+        }
+        print("Verified adjacent mountain lighting samples, layers", count)
+    }
+}
+
 func run() throws {
     let args = CommandLine.arguments
     guard (3...7).contains(args.count) else { throw Check.failed("Expected depth and map pipeline manifests") }
-    if args.count >= 4 { try grass(URL(fileURLWithPath: args[3])) }
+    if args.count >= 4 {
+        try grass(URL(fileURLWithPath: args[3]))
+        try checkColors(URL(fileURLWithPath: args[2]), notes: URL(fileURLWithPath: args[3]))
+    }
     if args.count >= 5 { try bloom(URL(fileURLWithPath: args[4])) }
     if args.count >= 6 { try grass(URL(fileURLWithPath: args[5]), long: true) }
     if args.count >= 7 {
