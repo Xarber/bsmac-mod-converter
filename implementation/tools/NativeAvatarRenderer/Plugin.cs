@@ -83,6 +83,26 @@ namespace Bsmac.AvatarRendering {
         TrackingSource source;
         Vector3 eyes;
         Camera lastVisible;
+        SaberManager sabers;
+        readonly Grip leftGrip = new Grip(), rightGrip = new Grip();
+
+        sealed class Grip {
+            static readonly System.Reflection.FieldInfo handle = typeof(Saber).GetField("_handleTransform",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Transform controller, anchor;
+            Saber saber;
+            public Pose Follow(Transform recorded, Saber live, Pose fallback) {
+                // A replay can switch between separate sets of cloned controllers.
+                if (controller != recorded || saber == null || (recorded == null && saber != live)) {
+                    controller = recorded;
+                    saber = recorded != null ? recorded.GetComponentInChildren<Saber>(true) : live;
+                    anchor = saber == null ? null : handle?.GetValue(saber) as Transform;
+                }
+                if (saber == null || !saber.gameObject.activeInHierarchy) return fallback;
+                if (anchor != null) return World(anchor);
+                return new Pose(saber.handlePos, saber.transform.rotation);
+            }
+        }
         void OnEnable() {
             Camera.onPreCull += BeforeCamera;
             Camera.onPostRender += AfterCamera;
@@ -126,6 +146,7 @@ namespace Bsmac.AvatarRendering {
             if (Time.unscaledTime >= nextSearch) {
                 nextSearch = Time.unscaledTime + 1f;
                 spectator.Refresh();
+                if (sabers == null && !spectator.Replay) sabers = FindObjectOfType<SaberManager>();
                 head = Camera.main;
                 if (head == null || head.name == "ReplayerViewCamera")
                     head = FindObjectsOfType<Camera>().FirstOrDefault(c => c.isActiveAndEnabled &&
@@ -164,6 +185,10 @@ namespace Bsmac.AvatarRendering {
                 a = new Pose(face.position + body * new Vector3(-.25f, -.58f, .14f), body * Quaternion.Euler(65, 0, 0));
                 b = new Pose(face.position + body * new Vector3(.2f, -.24f, 0) +
                     face.rotation * Vector3.forward * .42f, face.rotation);
+            }
+            if (recorded || sabers != null) {
+                a = leftGrip.Follow(l, recorded ? null : sabers.leftSaber, a);
+                b = rightGrip.Follow(r, recorded ? null : sabers.rightSaber, b);
             }
             eyes = face.position;
             currentPose = new AvatarPoseData(face, a, b);

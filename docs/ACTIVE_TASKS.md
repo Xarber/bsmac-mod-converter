@@ -173,3 +173,6 @@ T71 build gate. The shared change, regression fixtures, documentation, Swift typ
 
 - T72 · In Progress · Enable saved avatars in third-person BeatLeader and Camera2, with FPFC pointer and estimated menu hands. Preserve VR and exclude first person. Verify policy, installed assemblies and live rendering.
 - T73 · Queued after T72 preparation · Back up, enable Camera2 last, restart via MoltenVR and check runtime.
+- T72 · Implemented in da3805c. Native 1.40.8 confirmed Pointer and Replay on Camera2 with nine renderers. Desktop gameplay showed an offset from the sabers. First-person exclusion tested in policy only. Windows fixture omitted the new source, corrected with T74.
+- T73 · Verified · Backed up and verified installation, enabled only Camera2 and relaunched through MoltenVR.
+- T74 · In Progress · Follow saber handles in gameplay and replays, preserve menu fallback. Verify native build and Camera2.

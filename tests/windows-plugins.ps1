@@ -3,6 +3,7 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $checks = @(
+    'implementation/tools/NativeAvatarRenderer/AvatarPolicy.cs',
     'implementation/tools/MultiplayerCosmetics/Settings.cs',
     'implementation/tools/MultiplayerCosmetics/Preferences.cs',
     'implementation/tools/VivifyMetalBridge/GeometryTopology.cs',
