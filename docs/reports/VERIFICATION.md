@@ -126,3 +126,21 @@ Scope covers T60–T65, building on `07fe69b` and `fdb11cd`. The corrective comm
 ### Remaining evidence
 
 No automated player launch. Playback of the affected songs, the post-crash UI, exact Windows and headset parity and the remote cosmetics in multiplayer still require live observation. Grass density is bounded and approximate. Windows CI uses generated fixtures and cannot prove PCVR behavior. No release promotion.
+
+## Playback corrections 2026-12-23
+
+Checked on macOS, Apple M4, against Beat Saber 1.40.8. Source revisions `aea5c6c`, `17573cc` and `8e0637c` build on `fac31c3`. This was a local installation. No game launch, headset session, release or change of repository visibility.
+
+### Scene results
+
+- **T66 · Lifelike.** The installed terrain and the previous log showed 6,144 blades with overlapping roots. The managed test used the near hull factor of five and produced 55,296 blades on 2,048 faces. The GPU rendered the seven-vertex strips with one and two layers. The bounded grid approximates dynamic tessellation.
+- **T67 · you.** A private offscreen probe used the original sphere geometry, a bright clear color, 192 × 192 pixels and a far plane of 1,000. The earlier programs left 36,864 near-white pixels during the flower and backlight checks and 36,023 during the rings. The updated programs yielded zero, zero and three respectively. Color was present in all three draws. The corrected results at 600 and 1,000 matched the 5,000-unit control by these counts. No nonfinite samples. The installed draws checked mirror uploads, two blur passes, foreground depth, fades and dark mountain output. The probe reproduces clipping under controlled camera settings. The live camera and exact chart frames remain unobserved.
+- **T68 · Yoi Okashi.** The three local mesh inputs produced 585,351 vertices. A separate GPU position probe at scale 100 tested 164,352 main-field roots with wind off and on. Each run retained 70,829 complete blades after culling. No partial triangles or nonfinite or oversized positions were observed. Maximum corner displacement was below 0.801 world units. The test used the original terrain and controlled transforms. It cannot confirm Unity's batching decisions in play.
+- **T69 · Through The Screen.** Both charts move the existing energy panel into the TV HUD group from the start. The local panel was enabled. A native render test confirmed alpha blending on the signed 16-bit RGBA target. That does not establish exact bar placement or visibility at 0:22. Neither this map nor 42-flux required a registration change.
+
+### Checks and limits
+
+- UADS-QA-001/002 and DOC-001. Python 3.12 passed 56 tests with seven platform skips on macOS. Measured changes to the converter Python package since `fac31c3` covered 33 of 34 executable lines and six of eight branch exits. This excludes the upgrade script, managed code and Metal. The managed harness exercised 13 mesh records in four maps and 64 switch combinations. Manifest structure, source boundary, Python compilation and diff checks passed. The bridge built with zero warnings and zero errors.
+- UADS-SEC-001/002 and DATA-001/002. The dry run and apply step each checked 13 pairs. The bridge, three worker modules and the index were backed up. A rollback on isolated copies restored all five original hashes. The installed index matched staging exactly, with 11 rows retained. All 100 protected hashes matched, including 13 original bundles, 38 chart and metadata files, 46 plug-ins and three settings files. The app passed deep strict signature verification. Automatic preparation stayed enabled and a rescan reused all 13 registrations. Four mesh packets matched the tested inputs. Private input data and logs remain outside Git.
+- The installed check reopened 348 converted shaders. All 2,134 distinct pipelines linked at 1× and 4×. The DepthBlit CRC matched 2484130083. All 38 offscreen drawing checks passed. See the [reproduction procedure](../metal-rendering.md).
+- UADS-GIT-001/002. Existing development branch and history retained. No promotion or publication of game content. Actual in-game appearance, motion, frame time and cross-platform parity remain unverified.
