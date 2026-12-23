@@ -27,3 +27,5 @@ Camera callbacks restrict this model to Camera2 Positionable views with the avat
 Version 0.2.1 uses each active saber’s handle transform in gameplay. Replays resolve the saber under each selected controller to avoid following a different player. Without a saber the hand keeps its controller or desktop estimate. Compare both grips during swings and after switching replay players.
 
 Version 0.2.2 uses MenuPlayerController.leftController and rightController for FPFC menu hands, including when VR input is disabled. The pointer still controls gaze. Check for both menu bindings in the native log, then compare the hand positions with the menu sabers.
+
+0.2.3 selects each untracked menu controller’s visual anchor until its own pose is valid. Missing controllers use native resting coordinates relative to the tracking origin. The tracking mask reports left as bit 1 and right as bit 2.

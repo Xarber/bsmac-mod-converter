@@ -178,3 +178,4 @@ T71 build gate. The shared change, regression fixtures, documentation, Swift typ
 - T74 · In Progress · Follow saber handles in gameplay and replays, preserve menu fallback. Verify native build and Camera2.
 - T74 · Implemented in 6d96c4d. Build, CI and native startup passed. Gameplay grip alignment unverified. User clarified the main menu is the target.
 - T75 · In Progress · Bind FPFC hands to MenuPlayerController while retaining pointer gaze. Check runtime binding on both sides.
+- T75 · Implemented in c29abe5. Camera2 active, both bindings found, hands unclear visually. Verify untracked positions using the native menu anchors in 0.2.3.

@@ -83,7 +83,18 @@ namespace Bsmac.AvatarRendering {
         TrackingSource source;
         Vector3 eyes;
         Camera lastVisible;
-        bool reportedMenu;
+        int menuState = -1;
+        static Pose MenuGrip(VRController controller, float side, Transform origin, Pose fallback) {
+            if (controller != null) {
+                if (controller.poseValid) return World(controller.transform);
+                // The native menu model can be offset from the untracked controller root.
+                if (controller.viewAnchorTransform != null) return World(controller.viewAnchorTransform);
+                return World(controller.transform);
+            }
+            // Native 1.40.8 resting coordinates in the tracking origin before controllers exist.
+            if (origin == null) return fallback;
+            return new Pose(origin.TransformPoint(new Vector3(side * .2f, .05f, 0)), origin.rotation);
+        }
         SaberManager sabers;
         MenuPlayerController menu;
         readonly Grip leftGrip = new Grip(), rightGrip = new Grip();
@@ -166,7 +177,7 @@ namespace Bsmac.AvatarRendering {
             }
             bool recorded = spectator.Recorded(out var h, out var l, out var r);
             var next = AvatarPolicy.Select(spectator.Replay, recorded, head != null && head.isActiveAndEnabled,
-                head != null && head.stereoEnabled, left != null && left.isActiveAndEnabled && right != null && right.isActiveAndEnabled);
+                head != null && head.stereoEnabled, menu != null || (left != null && left.isActiveAndEnabled && right != null && right.isActiveAndEnabled));
             if (next != source) {
                 lastVisible = null;
                 source = next;
@@ -182,8 +193,8 @@ namespace Bsmac.AvatarRendering {
                 b = World(r);
             } else if (source == TrackingSource.Controllers) {
                 face = World(head.transform);
-                a = World(left.transform);
-                b = World(right.transform);
+                a = left != null ? World(left.transform) : face;
+                b = right != null ? World(right.transform) : face;
             } else {
                 face = Pointer(head);
                 var body = Quaternion.Euler(0, head.transform.eulerAngles.y, 0);
@@ -191,15 +202,17 @@ namespace Bsmac.AvatarRendering {
                 b = new Pose(face.position + body * new Vector3(.2f, -.24f, 0) +
                     face.rotation * Vector3.forward * .42f, face.rotation);
             }
-            if (source == TrackingSource.Pointer && sabers == null && menu != null) {
-                // Menu sabers are mounted on the UI controllers, even with XR input disabled.
+            if (!recorded && sabers == null && menu != null) {
                 var ml = menu.leftController;
                 var mr = menu.rightController;
-                if (ml != null) a = World(ml.transform);
-                if (mr != null) b = World(mr.transform);
-                if (!reportedMenu && ml != null && mr != null) {
-                    reportedMenu = true;
-                    Plugin.Log.Info("FPFC hands bound to both native menu controllers.");
+                var origin = ml != null ? ml.transform.parent : mr != null ? mr.transform.parent : head.transform.parent;
+                a = MenuGrip(ml, -1, origin, a);
+                b = MenuGrip(mr, 1, origin, b);
+                int state = (ml != null && ml.poseValid ? 1 : 0) | (mr != null && mr.poseValid ? 2 : 0);
+                if (menuState != state) {
+                    menuState = state;
+                    Plugin.Log.Info($"Menu grip tracking mask {state}, resting pair within floor range: " +
+                        (a.position.y < .2f && b.position.y < .2f));
                 }
             }
             if (recorded || sabers != null) {
