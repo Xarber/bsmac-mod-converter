@@ -267,7 +267,9 @@ def test_guarded_map_programs(monkeypatch):
             fixes.repair_math(changed, b"test")
     curve = "u_xlat2.x = rsqrt(u_xlat2.x); u_xlat2.x = float(1.0) / u_xlat2.x;"
     assert fixes._veins(curve) == "u_xlat2.x = sqrt(max(u_xlat2.x, 0.0f));"
-    shaded = fixes._mountains("rsqrt(u_xlat1.x); log2(u_xlat2.x); u_xlat2.x = u_xlat2.x * FGlobals._ShadowHarshness;")
+    shaded = fixes._mountains("rsqrt(u_xlat1.x); log2(u_xlat2.x); u_xlat2.x = u_xlat2.x * FGlobals._ShadowHarshness; "
+                              "output.SV_Target0.w = 0.0;")
+    assert "pow(max(output.SV_Target0.xyz, 0.0f)" in shaded and shaded.endswith("output.SV_Target0.w = 0.0;")
     assert "rsqrt(max(u_xlat1.x," in shaded and "log2(clamp(u_xlat2.x," in shaded
     edge = ("u_xlati7 = 0 - FGlobals._BlurSteps; FGlobals._BlurSteps + FGlobals._BlurSteps;"
             "float(u_xlatu4); u_xlat2.xyz = u_xlat5.xyz / denom;")
@@ -278,6 +280,43 @@ def test_guarded_map_programs(monkeypatch):
         fixes._edge(edge + "FGlobals._BlurSteps")
     panel = fixes._panel("Mtl_FragmentOut output;")
     assert "_Opacity < 0.1f" in panel and "float4(0.0f)" in panel
+
+
+def test_upgrade_matches_exact_map_keys_before_preparation(tmp_path):
+    import runpy
+    from pathlib import Path
+
+    script = Path(__file__).resolve().parents[1] / "scripts" / "upgrade-metal.py"
+    select = runpy.run_path(str(script))["refresh_selection"]
+    files = [tmp_path / name / "bundleWindows2021.vivify" for name in ("abc (one)", "abcd (two)", "bcd")]
+    assert select(files, None) == set(files)
+    assert select(files, ["ABC", "bcd"]) == {files[0], files[2]}
+    assert select(files, ["abcd", "ABCD"]) == {files[1]}
+    for missing in ("", "bc", "ab", "../abc"):
+        with pytest.raises(ValueError):
+            select(files, [missing])
+    with pytest.raises(ValueError):
+        select(files + [tmp_path / "AbC (other)" / "bundleWindows2021.vivify"], ["abc"])
+
+
+def test_dark_sky_and_two_pass_blur():
+    from bsmac_converter import map_repairs as fixes
+
+    vertex = "output.mtl_Position = projected; return output;"
+    assert fixes.repair_math(vertex, b"unrelated") == vertex
+    shell = fixes._backdrop(vertex)
+    assert "dot(u_xlat0.xyz, u_xlat0.xyz)" in shell and "max(output.mtl_Position.z, 0.0f)" in shell
+    assert "1.0e-7f * output.mtl_Position.w" in fixes._sky(vertex)
+    mirrors = fixes._mirrors("n = float(FGlobals._Mirrors);")
+    assert "floor(as_type<float>(FGlobals._Mirrors))" in mirrors and "clamp(FGlobals._Mirrors" in mirrors
+    drop = ("u_xlati7 = 0 - FGlobals._BlurSteps; offset = float(FGlobals._BlurSteps); "
+            "FGlobals._BlurSteps < i; n = FGlobals._BlurSteps << 0x1;")
+    bounded = fixes._drop(drop)
+    assert "float(max(bsmacSteps, 1))" in bounded and "n = bsmacSteps << 0x1;" in bounded
+    for repair, changed in [(fixes._backdrop, vertex * 2), (fixes._sky, ""), (fixes._mirrors, ""),
+                            (fixes._drop, drop.replace("float(", "half(")), (fixes._drop, drop + drop)]:
+        with pytest.raises(ValueError):
+            repair(changed)
 
 
 def test_catalog_alias_only_for_known_input_and_exact_output(monkeypatch):

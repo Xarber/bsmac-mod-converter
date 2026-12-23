@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Upgrade a working 1.40.8 Metal setup with one reversible transaction."""
 import argparse
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -24,12 +23,29 @@ PYTHON = RUNTIME / "venv/bin/python"
 SOURCE = ROOT / "implementation/python"
 
 
+def refresh_selection(files, requested):
+    """Match complete folder keys before preparing any map or changing the index."""
+    if not requested:
+        return set(files)
+    result = set()
+    for key in requested:
+        matches = [f for f in files if f.parent.name.split(" ", 1)[0].casefold() == key.casefold()]
+        if not key or len(matches) != 1:
+            raise ValueError(f"Expected one installed map matching {key!r}, found {len(matches)}")
+        result.add(matches[0])
+    return result
+
+
 def main():
+    import fcntl
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tools", type=Path, help="Local build folder with compile-metal, AssemblyTool and VivifyMetalBridge")
     parser.add_argument("--startup", action="store_true", help="Also stage verified upstream font and diagnostic shader fixes")
     parser.add_argument("--menu-recovery", action="store_true", help="Stage the local 1.40.8 macOS menu repair")
     parser.add_argument("--cosmetics", type=Path, help="Optional verified MultiplayerCosmetics.dll")
+    parser.add_argument("--refresh-only", metavar="MAP_KEY", action="append",
+                        help="Refresh only this map key. Repeat to select more. Other registrations stay in place.")
     parser.add_argument("--apply", action="store_true", help="Install after staging and verification")
     args = parser.parse_args()
     tools = args.tools.resolve(strict=True)
@@ -128,8 +144,16 @@ def main():
             shutil.copyfile(INDEX, new_index)
         maps = RESOURCES.parent / "CustomLevels"
         snapshot = {}
-        for file in sorted(maps.rglob("bundleWindows2021.vivify")):
+        files = sorted(maps.rglob("bundleWindows2021.vivify"))
+        selected = refresh_selection(files, args.refresh_only)
+        existing = read_index(new_index) if args.refresh_only else {}
+        for file in files:
             key = validate_original(file)
+            if file not in selected:
+                # The final locked verification includes every retained registration.
+                if key in existing:
+                    snapshot[file] = (key, existing[key])
+                continue
             result = prepare_map(file, BACKEND, CACHE, new_index, maps, refresh=True)
             if validate_original(file) != key:
                 raise ValueError("Original changed during preparation")

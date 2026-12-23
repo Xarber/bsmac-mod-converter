@@ -42,12 +42,12 @@ func waitForGPU(_ command: MTLCommandBuffer) throws {
     guard command.status == .completed else { throw Check.failed(String(describing: command.error)) }
 }
 
-func depthSource(_ format: MTLPixelFormat, _ layers: Int) throws -> MTLTexture {
+func depthSource(_ format: MTLPixelFormat, _ layers: Int, clear: Double? = nil) throws -> MTLTexture {
     let tex = texture(format, layers)
     let command = queue.makeCommandBuffer()!
     for eye in 0..<layers {
         let pass = MTLRenderPassDescriptor()
-        let value = eye == 0 ? 0.25 : 0.75
+        let value = clear ?? (eye == 0 ? 0.25 : 0.75)
         if format == .depth32Float {
             pass.depthAttachment.texture = tex
             pass.depthAttachment.slice = eye
@@ -67,7 +67,8 @@ func depthSource(_ format: MTLPixelFormat, _ layers: Int) throws -> MTLTexture {
     return tex
 }
 
-func makeState(_ pair: Pair, _ folder: URL, blades: Bool = false, packed: Bool = false) throws -> MTLRenderPipelineState {
+func makeState(_ pair: Pair, _ folder: URL, blades: Bool = false, packed: Bool = false,
+               overlay: Bool = false) throws -> MTLRenderPipelineState {
     func function(_ hash: String) throws -> MTLFunction {
         guard hash.count == 64 && hash.allSatisfy({ $0.isHexDigit }) else { throw Check.failed("Invalid key") }
         let source = try String(contentsOf: folder.appendingPathComponent(hash + ".metal"), encoding: .utf8)
@@ -84,6 +85,12 @@ func makeState(_ pair: Pair, _ folder: URL, blades: Bool = false, packed: Bool =
     desc.fragmentFunction = try function(pair.fragment)
     desc.inputPrimitiveTopology = .triangle
     desc.colorAttachments[0].pixelFormat = .rgba16Float
+    if overlay {
+        let color = desc.colorAttachments[0]!
+        color.isBlendingEnabled = true
+        color.sourceRGBBlendFactor = .one
+        color.destinationRGBBlendFactor = .oneMinusSourceAlpha
+    }
     let layout = MTLVertexDescriptor()
     layout.attributes[0].format = .float4
     layout.attributes[0].bufferIndex = 30
@@ -120,13 +127,15 @@ func makeState(_ pair: Pair, _ folder: URL, blades: Bool = false, packed: Bool =
 }
 
 func draw(_ state: MTLRenderPipelineState, _ input: MTLTexture, _ layers: Int, _ globals: [Float],
-          second: MTLTexture? = nil, wispRatio: Float? = nil) throws -> MTLTexture {
-    let out = texture(.rgba16Float, layers, cpu: true)
+          second: MTLTexture? = nil, wispRatio: Float? = nil, time: Float = 0,
+          filter: MTLSamplerMinMagFilter = .nearest, distance: Float? = nil, over: MTLTexture? = nil, flare: Bool = false) throws -> MTLTexture {
+    let out = over ?? texture(.rgba16Float, layers, cpu: true)
     let command = queue.makeCommandBuffer()!
     let pass = MTLRenderPassDescriptor()
     pass.renderTargetArrayLength = layers
     pass.colorAttachments[0].texture = out
-    pass.colorAttachments[0].loadAction = .clear
+    pass.colorAttachments[0].loadAction = over == nil ? .clear : .load
+    if distance != nil { pass.colorAttachments[0].clearColor = MTLClearColorMake(1, 1, 1, 1) }
     pass.colorAttachments[0].storeAction = .store
     let enc = command.makeRenderCommandEncoder(descriptor: pass)!
     enc.setRenderPipelineState(state)
@@ -134,12 +143,37 @@ func draw(_ state: MTLRenderPipelineState, _ input: MTLTexture, _ layers: Int, _
     for offset in [0, 68, 96, 112] {
         for i in 0..<4 { matrices[offset + i * 5] = 1 }
     }
-    triangle.withUnsafeBytes { enc.setVertexBytes($0.baseAddress!, length: $0.count, index: 30) }
+    var points = triangle
+    if let z = distance {
+        // Use finite reversed-Z projection and a screen-filling slice of the sphere.
+        let far: Float = 600, near: Float = 0.05
+        for offset in [68, 96, 112] {
+            matrices[offset + 10] = -near / (far - near)
+            matrices[offset + 11] = 1
+            matrices[offset + 14] = near * far / (far - near)
+            matrices[offset + 15] = 0
+        }
+        for i in stride(from: 0, to: points.count, by: 6) {
+            points[i] *= z
+            points[i + 1] *= z
+            points[i + 2] = z
+        }
+    }
+    points.withUnsafeBytes { enc.setVertexBytes($0.baseAddress!, length: $0.count, index: 30) }
     matrices.withUnsafeBytes {
         enc.setVertexBytes($0.baseAddress!, length: $0.count, index: 0)
         enc.setVertexBytes($0.baseAddress!, length: $0.count, index: 1)
     }
     var camera = [Float](repeating: 0, count: 36)
+    camera[1] = time
+    if flare {
+        let projection = layers == 1 ? 20 : 16
+        camera[projection] = -1
+        camera[projection + 8] = 11999
+        camera[projection + 9] = 1
+        camera.withUnsafeBytes { enc.setVertexBytes($0.baseAddress!, length: $0.count, index: 0) }
+        matrices.withUnsafeBytes { enc.setVertexBytes($0.baseAddress!, length: $0.count, index: 2) }
+    }
     if let ratio = wispRatio {
         let projection = layers == 1 ? 20 : 16
         camera[projection] = -1
@@ -153,8 +187,8 @@ func draw(_ state: MTLRenderPipelineState, _ input: MTLTexture, _ layers: Int, _
         enc.setFragmentBytes($0.baseAddress!, length: $0.count, index: 1)
     }
     let sampler = MTLSamplerDescriptor()
-    sampler.minFilter = .nearest
-    sampler.magFilter = .nearest
+    sampler.minFilter = filter
+    sampler.magFilter = filter
     sampler.sAddressMode = .clampToEdge
     sampler.tAddressMode = .clampToEdge
     enc.setFragmentSamplerState(device.makeSamplerState(descriptor: sampler), index: 0)
@@ -684,6 +718,78 @@ func checkInflection(_ file: URL, layers: Int) throws {
     print("Verified ending scene positions across the inflection point, layers", layers)
 }
 
+// Render the original layers in order. White clear makes a clipped shell
+// visible even when the subsequent additive materials are individually valid.
+func checkSky(_ file: URL, layers: Int) throws {
+    let list = try JSONDecoder().decode([Pair].self, from: Data(contentsOf: file))
+    func state(_ name: String, pass: Int = 0, depth: Bool = false, overlay: Bool = false) throws -> MTLRenderPipelineState {
+        let prefix = "You/\(name) s0 p\(pass) v\(layers - 1 + (depth ? 2 : 0)) "
+        guard let pair = list.first(where: { $0.label.hasPrefix(prefix) }) else { throw Check.failed(prefix) }
+        return try makeState(pair, file.deletingLastPathComponent(), overlay: overlay)
+    }
+    let base = try state("SimpleColor")
+    let depth = try depthSource(.r32Float, layers, clear: 0)
+    let pad = [Float](repeating: 0, count: 8)
+    func dark() throws -> MTLTexture {
+        let target = try draw(base, depth, layers, pad + [0,0,0,0,1], distance: 4576.4)
+        for eye in 0..<layers {
+            try check(pixels(target, eye).allSatisfy { $0 == 0 }, "Clipped black shell in eye \(eye)")
+        }
+        return target
+    }
+    let prop = try draw(base, depth, layers, pad + [0,0.8,1,1,1], distance: 300)
+    for eye in 0..<layers {
+        let rgba = pixels(prop, eye)
+        try check(rgba[0] == 0 && rgba[1] > 0.79 && rgba[2] == 1, "Lost flower color")
+    }
+    func inspect(_ image: MTLTexture, _ label: String, minimum: Int) throws {
+        for eye in 0..<layers {
+            let rgba = pixels(image, eye)
+            var colored = 0, white = 0
+            for i in stride(from: 0, to: rgba.count, by: 4) {
+                let rgb = rgba[i..<(i + 3)]
+                if rgb.max()! - rgb.min()! > 0.001 { colored += 1 }
+                if rgb.min()! > 0.95 { white += 1 }
+            }
+            try check(rgba.allSatisfy(\.isFinite) && colored >= minimum && white < edge * edge / 8,
+                      "\(label) eye \(eye), \(colored) colored and \(white) white pixels")
+        }
+    }
+    let flare = try state("AmbientFlare", depth: true, overlay: true)
+    let edgePass = try state("EdgeHighlights")
+    for (name, time, params) in [("BuildupPanel", Float(86.1), [Float(24),0.52,180]),
+                                 ("VeinBacklight", 95, [0.9])] {
+        let panel = try state(name, overlay: true)
+        let layer = try draw(panel, depth, layers, pad + params, time: time, over: dark())
+        try inspect(layer, name, minimum: 1)
+        let light: [Float] = [38.94,0.72,time == 95 ? -16 : -4.4,0.18,1,
+                              time == 95 ? 0 : -0.5,time == 95 ? 0.2 : 0.8,1,0.298,0]
+        let lit = try draw(flare, depth, layers, pad + light, time: time, over: layer, flare: true)
+        let frame = try draw(edgePass, lit, layers, pad + [0.138,1.59,0.058,0])
+        try inspect(frame, name + " with flare and blur", minimum: 4)
+    }
+    print("Verified dark shell, flower color, buildup and vine lighting, layers", layers)
+    let rings = try state("DropSkybox", overlay: true)
+    let horizontal = try state("DropEffects")
+    let vertical = try state("DropEffects", pass: 1)
+    func render(_ mirrors: Float, steps: Float) throws -> [[Float]] {
+        let sky = try draw(rings, depth, layers, pad + [6.05,479.2,0.6,1,0.589,1,0.323,mirrors,0.3],
+                           time: 98, distance: 890.35, over: dark())
+        let wide = try draw(horizontal, sky, layers, pad + [steps,0.109,1,0.758], time: 98, filter: .linear)
+        let image = try draw(vertical, wide, layers, pad + [1,0.0046,1.18,0.81,0.43,1,0.758,steps,0.109],
+                             time: 98, filter: .linear)
+        try inspect(image, "Ring blur", minimum: edge * edge / 4)
+        return (0..<layers).map { pixels(image, $0) }
+    }
+    let reference = try render(Float(bitPattern: 5), steps: Float(bitPattern: 3))
+    let floats = try render(5, steps: 3)
+    let changed = try render(7, steps: 3)
+    let centered = try render(5, steps: 0)
+    try check(floats == reference && changed != reference && centered != reference,
+              "Ring count or blur no longer follows the chart")
+    print("Verified colored rings through both blur passes, integer and float uploads, layers", layers)
+}
+
 func checkColors(_ song: URL, notes: URL) throws {
     let offsets = [Float](repeating: 0, count: 8)
     let name = "Vivify/CustomObjects/CustomNote"
@@ -711,6 +817,7 @@ func checkColors(_ song: URL, notes: URL) throws {
         let count = layer + 1
         print("Verified two-sided note colors, ordinary and instanced, layers", count)
         try checkInflection(song, layers: count)
+        try checkSky(song, layers: count)
         let black = texture(.rgba16Float, count, cpu: true)
         let zeros = [UInt16](repeating: 0, count: edge * edge * 4)
         for slice in 0..<count {
@@ -747,9 +854,10 @@ func checkColors(_ song: URL, notes: URL) throws {
                                    inputs: [offsets + [0,0,0,0,52.5,-43.1,419.82,241.9,1,1,1,0.888,11.04,
                                                        0.435,0.435,0.529,0.031,504.1], [0,time], [0]])
             for values in slices {
-                try check(values.allSatisfy(\.isFinite) && values.contains { $0 > 0.001 }, "Missing mountain light")
+                try check(values.allSatisfy { $0.isFinite && $0 >= 0 && $0 < 0.01 } && values.contains { $0 > 0.001 },
+                          "Mountain sample is missing or overexposed")
                 if let prior = last {
-                    try check(zip(values, prior).allSatisfy { abs($0 - $1) < 0.01 }, "Abrupt mountain light change")
+                    try check(zip(values, prior).allSatisfy { abs($0 - $1) < 0.001 }, "Abrupt mountain light change")
                 }
             }
             last = slices.first
