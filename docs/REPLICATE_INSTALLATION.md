@@ -77,7 +77,7 @@ Run `scripts/install-automatic-worker.sh` after installing MoltenVR. If the sepa
 
 ## Keep installed assets in the game
 
-Use `python scripts/store-registered-bundles.py APP INDEX` with the game closed. It copies the currently registered derivatives to `Contents/Resources/MetalAssets`, checks their CRC and SHA-256, signs and verifies the app, backs up the index, then redirects its entries to the copies. Supply the live `MetalMapIndex.tsv` from the converter cache. You may run it again after more conversions are registered. The worker, converter backend, working cache, and index live in Application Support. Those tools are distinct from the installed game assets, and MoltenVR itself is still required.
+Run the [paired renderer and worker upgrade](metal-rendering.md#existing-moltenvr-install) for older setups before moving registrations. Optionally use `python scripts/store-registered-bundles.py APP INDEX` with the game closed. Geometry conversions retain their receipt and locally generated mesh data alongside the bundle. Moving a fused bundle alone will break the animation path. It copies the currently registered derivatives to `Contents/Resources/MetalAssets`, checks their CRC and SHA-256, signs and verifies the app, backs up the index, then redirects its entries to the copies. Supply the live `MetalMapIndex.tsv` from the converter cache. You may run it again after more conversions are registered. The worker, converter backend, working cache, and index live in Application Support. Those tools are distinct from the installed game assets, and MoltenVR itself is still required.
 
 | Material formerly kept on Desktop | Reproduction or storage |
 | --- | --- |

@@ -12,7 +12,7 @@ For a fresh setup, use [the replication guide](../docs/REPLICATE_INSTALLATION.md
 - Custom levels: `Beat Saber.app/Contents/CustomLevels`.
 - Existing converter and separately supplied bytecode backend: `~/Library/Application Support/bsmac/mod-converter`.
 - Historical conversion files: see the [archive guide](../docs/CONVERTEDMODS_ARCHIVE.md). The Desktop folder can be removed.
-- Python environment: `/tmp/bsmac-tools/bin/python` (ephemeral; recreate a small virtualenv if missing).
+- Python environment: `~/Library/Application Support/bsmac/mod-converter/automatic/venv/bin/python` for the installed worker.
 - Installed MoltenVR native translator: `/Applications/MoltenVR.app/Contents/Resources/payload/bsmac/prebuilt`.
 - .NET SDK 11.0.100; UnityPy 1.25.4; lz4 4.4.5; native game Unity 2022.3.33f1.
 
@@ -55,8 +55,8 @@ Second handoff: the working Plasma patch is consolidated and generic checked `.c
 
 Use [the replication guide](../docs/REPLICATE_INSTALLATION.md) for the BeatMods installer, observed mod inventory, and local patch workflow. Keep upstream and game assets out of Git.
 
-The Desktop ConvertedMods tree has a hash-verified private archive in Application Support. The live map index points to checked copies in the game’s MetalAssets directory. The replication guide documents clean catalog and MoltenVR backend bootstrap.
+The Desktop ConvertedMods tree has a hash-verified private archive in Application Support. The checked map index can point to the worker’s conversion cache or to explicitly stored MetalAssets copies. Keep the geometry packet, receipt and bundle together. Use the paired upgrade in [Metal rendering](../docs/metal-rendering.md) for old receipts. The replication guide documents clean catalog and MoltenVR backend bootstrap.
 
 ## December 22 rendering and PC compatibility
 
-Follow [T60–T62](../docs/ACTIVE_TASKS.md), [Metal rendering](../docs/metal-rendering.md) and [Windows PCVR](../docs/windows-plugins.md). Use the existing MoltenVR worker and the registered bundle receipts. The user owns gameplay launches. Do not copy game assets or credentials into source control. The desktop effects preset is one-shot. Do not reset the user’s graphics preferences at every launch.
+Follow [T60–T65](../docs/ACTIVE_TASKS.md), [Metal rendering](../docs/metal-rendering.md) and [Windows PCVR](../docs/windows-plugins.md). Use the existing MoltenVR worker and the registered bundle receipts. The user owns gameplay launches. Do not copy game assets or credentials into source control. The desktop effects preset is one-shot. Do not reset the user’s graphics preferences at every launch.

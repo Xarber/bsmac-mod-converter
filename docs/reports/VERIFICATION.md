@@ -103,3 +103,26 @@ On Apple Silicon, built AssemblyTool and five bridges against an isolated refere
 ## Camera2 Metal bundle recovery
 
 Extracted the stock Camera2 0.6.118 bundle from its pinned BeatMods archive. The original matches the archived input. Rebuilt and reinserted `Camera2.Shaders.camera2utils` with the Camera2-only staging command. The derivative is byte-identical to the shader resource extracted from the working reference install. All five shader objects carry Metal programs, including the full-screen luminance-key, outline and volumetric blit effects. The loader uses the no-CRC stream overload. No live game change or launch was performed. This reproduces the known bundle patch, while the reported symptom remains to be checked on the affected installation.
+
+## Streamed mesh crash and rendering follow-up, 2026-12-23
+
+Scope covers T60–T65, building on `07fe69b` and `fdb11cd`. The corrective commits are `3b314a7`, `d56d27a` and `e0f0a7c`. See [renderer installation, safeguards and rollback](../metal-rendering.md). Tested on an Apple M4 with the local MoltenVR 1.40.8 instance, Python 3.12, UnityPy 1.25.4 and the installed Unity managed references. The game was closed for the upgrade. This is development evidence for UADS-DATA-001/002, SEC-001/002, QA-001/002, DOC-001 and GIT-001/002. It does not certify full compliance.
+
+### Observations
+
+- Two macOS SIGSEGV reports followed validated loads. The retained Unity log for Through The Screen identifies native channel allocation called by `Mesh.get_vertices` inside the bridge. The 42-flux session also entered the same surface preparation path, but its original Unity trace was unavailable. The common cause there is an inference. A managed exception handler cannot catch this class of fault.
+- Yoi Okashi and Lifelike reported invalid triangle arrays. Yoi Okashi also requested a missing debris catalog name. The previous note back faces and zero-step blur produced non-finite RGB values on the GPU. The prior ending strip emitted invalid positions in both view modes. The mountain lighting test alone did not reproduce flashing.
+- ChatPlex WebP decoding and HMUI canvas setup both logged null errors before and after the crashes. Their connection to the visible menu problem is unconfirmed. No player profile or mod settings were reset.
+
+### Executed checks
+
+- The Python suite passed 54 tests on macOS, with 7 Windows cases skipped. Against `fdb11cd`, combined Python tests and map staging exercised 185/213 changed executable package lines and 68/84 branch exits. Child converter coverage was not inferred. The manifest and tracked-source boundary checks passed.
+- The managed fixture wrote new buffers for all 13 local mesh records from four maps. With test tessellation 5 it emitted 585,351 vertices for 43a4b, 301,056 for 43a25, 277,392 for 43999 and 1,646,480 for 43a5d. The source interface exposes no Unity mesh array getters. Invalid counts, packet digests, material slots and late canvas binding were exercised separately. The optional storage command retained all four packet sets across two copies in a temporary app directory with signing stubbed.
+- Both managed assemblies compiled without warnings or errors. The isolated game Mono host loaded the actual HMUI and ChatPlex versions, matched method signatures and decoded 72 local frames with a total duration of 4,020 ms. The standalone host required an explicit resolver for the installed Harmony dependency normally loaded by BSIPA. This did not test a scene or activate the hooks in the game.
+- Installed ten changes with a transaction receipt. Verified all new hashes and all six prior-file backups. A separate copy of the receipt with isolated targets restored the six previous files and removed only four newly added fixture files. All 132 protected hashes matched, including thirteen original map bundles and thirteen metadata files. The app passed deep strict signature verification. All 26 installed worker modules matched source. The desktop effects preview had no outstanding changes.
+- The live index validated all thirteen pairs. The Mono worker also converted 43a4b in an empty temporary cache, returned the same registered bundle on reuse and rejected a wrong CRC without changing the index. The fresh output matched the installed derivative and mesh packet.
+- The 348 shaders contain 5,915 translated variants. All 2,134 distinct pipelines linked at both 1× and 4×. The installed DepthBlit CRC was 2484130083. All 34 offscreen Metal checks passed across single-layer and stereo targets. They use controlled inputs for grass, notes, shadows, strip positions, fades, black blur, bloom, dissolve, outline, wireframe, light output, audio-driven particles, depth occlusion and eye isolation.
+
+### Remaining evidence
+
+No automated player launch. Playback of the affected songs, the post-crash UI, exact Windows and headset parity and the remote cosmetics in multiplayer still require live observation. Grass density is bounded and approximate. Windows CI uses generated fixtures and cannot prove PCVR behavior. No release promotion.
