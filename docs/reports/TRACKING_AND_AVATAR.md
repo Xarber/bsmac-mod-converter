@@ -31,3 +31,5 @@ Version 0.2.2 uses MenuPlayerController.leftController and rightController for F
 0.2.3 selects each untracked menu controller’s visual anchor until its own pose is valid. Missing controllers use native resting coordinates relative to the tracking origin. The tracking mask reports left as bit 1 and right as bit 2.
 
 0.2.4 supersedes the anchor check. Desktop FPFC reported valid synthetic poses for both hands. Require XR device tracking per hand and otherwise use the game’s resting coordinates (±20 cm sideways, 5 cm above the tracking floor).
+
+0.2.5 supersedes the floor pose. Each untracked menu hand hangs beside the avatar, 28.5 cm out and 77 cm below eye level. Check that looking up or down leaves both hands beside the torso and connecting one controller takes over only that hand.

@@ -89,12 +89,11 @@ namespace Bsmac.AvatarRendering {
             var device = InputDevices.GetDeviceAtXRNode(node);
             return device.isValid && device.TryGetFeatureValue(CommonUsages.isTracked, out bool tracked) && tracked;
         }
-        static Pose MenuGrip(VRController controller, bool tracked, float side, Transform origin) {
+        static Pose MenuGrip(VRController controller, bool tracked, float side, Pose torso) {
             if (tracked) return World(controller.transform);
-            // Deviceless FPFC supplies valid synthetic poses even without hardware.
-            var rest = new Vector3(side * .2f, .05f, 0);
-            return origin == null ? new Pose(rest, Quaternion.identity) :
-                new Pose(origin.TransformPoint(rest), origin.rotation);
+            var offset = new Vector3(side * .285f, -.77f, .045f);
+            return new Pose(torso.position + torso.rotation * offset,
+                torso.rotation * Quaternion.Euler(82f, 0f, side * 5f));
         }
         SaberManager sabers;
         MenuPlayerController menu;
@@ -206,16 +205,16 @@ namespace Bsmac.AvatarRendering {
             if (!recorded && sabers == null && menu != null) {
                 var ml = menu.leftController;
                 var mr = menu.rightController;
-                var origin = ml != null ? ml.transform.parent : mr != null ? mr.transform.parent : head.transform.parent;
+                // Match the native torso yaw without swinging the hands up with the pointer.
+                var torso = new Pose(face.position, Quaternion.Euler(0, face.rotation.eulerAngles.y, 0));
                 bool lt = Tracked(ml, XRNode.LeftHand);
                 bool rt = Tracked(mr, XRNode.RightHand);
-                a = MenuGrip(ml, lt, -1, origin);
-                b = MenuGrip(mr, rt, 1, origin);
+                a = MenuGrip(ml, lt, -1, torso);
+                b = MenuGrip(mr, rt, 1, torso);
                 int state = (lt ? 1 : 0) | (rt ? 2 : 0);
                 if (menuState != state) {
                     menuState = state;
-                    Plugin.Log.Info($"Menu grip tracking mask {state}, resting pair within floor range: " +
-                        (a.position.y < .2f && b.position.y < .2f));
+                    Plugin.Log.Info($"Menu grip tracking mask {state}, untracked hands resting beside torso.");
                 }
             }
             if (recorded || sabers != null) {
