@@ -191,3 +191,5 @@ T71 build gate. The shared change, regression fixtures, documentation, Swift typ
 - T80 · Verified · Native MoltenVR 1.40.8 launch with fpfc -nocamera2 logged skip and zero Camera2 Harmony entries. Restored fpfc alone and retried launch, Camera2 loaded with Harmony hooks. Disabled Mods.json unchanged. AssemblyTool Release and schema checks passed.
 - T81 · Implemented · Restore BeatLeader camera under -nocamera2 and check built-in spectator avatar. Native checks depend on staged BeatLeader.
 - T81 · Native 1.40.8 playback verified under fpfc -nocamera2. Release tool build, managed checks and schema passed. Static and Flying visibility policy passed. Fullscreen input returned noWindowsAvailable when opening replay settings, so visual third-person verification remains pending.
+- T82 · Implemented · Default note visual size through the CustomNotes installer. Build, inspect staged branch and test prefab scales before installing.
+- T82 · Verified · Default at 75% on native 1.40.8 confirmed by spawn log and user. See [report](reports/DEFAULT_NOTE_SIZE.md) for rollback, checks and remaining coverage.

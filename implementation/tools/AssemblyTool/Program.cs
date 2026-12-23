@@ -199,6 +199,9 @@ if (args[0] == "ignorance-native-imports") {
     int viewIndex = asm.MainModule.Resources.IndexOf(view);
     asm.MainModule.Resources[viewIndex] = new EmbeddedResource(view.Name, view.Attributes,
         Encoding.UTF8.GetBytes(markup.Replace(oldLabel, "Preparing map assets...", StringComparison.Ordinal)));
+} else if (args[0] == "stock-note-size") {
+    using var bridge = AssemblyDefinition.ReadAssembly(args[2]);
+    StockNoteSize.Apply(asm, bridge);
 } else if (args[0] == "qosmetics-notes") {
     if (asm.Name.Name != "CustomNotes" || asm.Name.Version != new Version(2, 6, 9, 0))
         throw new InvalidOperationException("Expected CustomNotes 2.6.9");
@@ -221,6 +224,7 @@ if (args[0] == "ignorance-native-imports") {
             m.Parameters.Count == 1 && m.Parameters[0].ParameterType.FullName == "System.Boolean");
     unload.OpCode = OpCodes.Call;
     unload.Operand = asm.MainModule.ImportReference(api.Methods.Single(m => m.Name == "Unload"));
+    StockNoteSize.Apply(asm, bridge);
 } else if (args[0] == "equipment-auto") {
     using var bridge = AssemblyDefinition.ReadAssembly(args[2]);
     var api = bridge.MainModule.Types.Single(t => t.FullName == "Bsmac.EquipmentPreparation");

@@ -11,6 +11,7 @@ The project extends a separately installed MoltenVR translator to handle legacy 
 - [Automatic Vivify preparation](features-automatic-vivify.md)
 - [Automatic loose equipment preparation](features-automatic-equipment.md)
 - [Automatic Qosmetics notes](features-qosmetics.md)
+- [Default note scaling and native checks](reports/DEFAULT_NOTE_SIZE.md)
 - [Camera2 full-screen magenta recovery](features-camera2.md)
 - [BeatTogether on Apple Silicon](features-beattogether.md)
 - [Multiplayer cosmetics and desktop keyboard](features-multiplayer-cosmetics.md)

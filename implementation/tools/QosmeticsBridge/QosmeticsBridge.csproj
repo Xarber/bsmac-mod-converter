@@ -12,6 +12,14 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Bridge.cs" />
+    <Compile Include="StockNotes.cs" />
+    <Reference Include="SiraUtil" HintPath="$(GameResources)/Plugins/SiraUtil.dll" Private="false" />
+    <Reference Include="System.ValueTuple" HintPath="$(GameResources)/Libs/System.ValueTuple.dll" Private="false" />
+    <Reference Include="Main" HintPath="$(GameResources)/Beat Saber_Data/Managed/Main.dll" Private="false" />
+    <Reference Include="GameplayCore" HintPath="$(GameResources)/Beat Saber_Data/Managed/GameplayCore.dll" Private="false" />
+    <Reference Include="Zenject" HintPath="$(GameResources)/Beat Saber_Data/Managed/Zenject.dll" Private="false" />
+    <Reference Include="Zenject-usage" HintPath="$(GameResources)/Beat Saber_Data/Managed/Zenject-usage.dll" Private="false" />
+    <Reference Include="BGLib.DotnetExtension" HintPath="$(GameResources)/Beat Saber_Data/Managed/BGLib.DotnetExtension.dll" Private="false" />
     <Compile Include="PlasmaColorPatch.cs" />
     <Compile Include="PackagedNote.cs" />
     <Reference Include="CustomNotes">
