@@ -28,6 +28,7 @@ namespace UnityEngine {
     public class Mesh {
         internal Vector3[] Written;
         internal Vector2[] Markers;
+        internal List<Vector4> Sizes;
         internal Dictionary<int,int[]> Parts = new();
         internal HashSet<int> Channels = new();
         public Vector3[] vertices { set => Written = value; }
@@ -41,6 +42,7 @@ namespace UnityEngine {
         }
         public void SetUVs(int slot, List<Vector4> packed) {
             CheckSize(packed.Count);
+            if (slot == 1) Sizes = packed;
             if (!Channels.Add(slot) || slot < 1 || slot > 6) throw new Exception("UV slot");
         }
         public void SetIndices(int[] values, MeshTopology type, int slot, bool recalc) {
@@ -73,7 +75,25 @@ internal static class RenderFixtures {
         int slot = (entry.Kind == "light8" && entry.Name == "Sphere") || entry.Parts.Length == 2 ? 1 : 0;
         var target = new Mesh();
         if (entry.Kind == "quad4") GeometryExpansion.Points(entry, target, slot);
-        else GeometryExpansion.Surface(entry, target, slot, entry.Kind, tessellation);
+        else {
+            var size = entry.Name switch {
+                "Plane.001" => new Vector4(.005f, .003f, .0005f, .0002f),
+                "PT_Fruit_Tree_01_green_cut" => new Vector4(.15f, .15f, .06f, .03f),
+                _ => new Vector4(.7f, .3f, .05f, .02f),
+            };
+            GeometryExpansion.Surface(entry, target, slot, entry.Kind, tessellation, size);
+            if (entry.Kind == "blade3") {
+                if (target.Channels.Count != 1 || target.Parts[slot].Any(i => target.Sizes[i] != size))
+                    throw new Exception("grass dimensions");
+                if (slot != 0 && target.Parts[0].Any(i => target.Sizes[i] != default))
+                    throw new Exception("trunk dimensions");
+                try {
+                    GeometryExpansion.Surface(entry, new Mesh(), slot, entry.Kind, tessellation,
+                                              new Vector4(.005f, .003f, 0, 75f));
+                    throw new Exception("accepted culling distance in place of blade size");
+                } catch (InvalidDataException) {}
+            }
+        }
         if (target.Parts.Count != target.subMeshCount || target.Written.Any(v => !float.IsFinite(v.magnitude)))
             throw new Exception("incomplete draw");
         if (slot > 0 && !target.Parts[0].SequenceEqual(entry.Parts[0]))
@@ -83,6 +103,7 @@ internal static class RenderFixtures {
             foreach (int i in target.Parts[slot]) {
                 var uv = target.Markers[i];
                 if (uv.x != -width || uv.y != i % width) throw new Exception("unmarked grass");
+                if (target.Written[i] != target.Written[i - i % width]) throw new Exception("detached corner");
             }
         } else if (entry.Kind == "quad4") {
             if (target.Written.Length != 4 * entry.PointCount) throw new Exception("points");

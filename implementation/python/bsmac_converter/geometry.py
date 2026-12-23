@@ -48,8 +48,24 @@ def vertex_setup(kind, pass_index, program):
         # terrain triangle as three unrelated, animated blade vertices.
         inputs += [("float3", "NORMAL0"), ("float4", "TANGENT0"), ("float2", "TEXCOORD0")]
         channels += [1, 2, 4]
-        lines += [f"if (any(input.TEXCOORD0 != float2(-{program.width}.0f, float(wanted)))) return clipped;",
-                  "v[0][0] = input.POSITION0;", "v[0][1].xyz = input.NORMAL0;",
+        if kind == "blade3":
+            # Use the corner stored with the root. Base vertex offsets and
+            # reordered indices must not turn a single corner into a clip ray.
+            inputs.append(("float4", "TEXCOORD1"))
+            channels.append(5)
+            lines += ["if (input.TEXCOORD0.x != -3.0f || !(input.TEXCOORD0.y >= 0.0f && "
+                      "input.TEXCOORD0.y <= 2.0f && floor(input.TEXCOORD0.y) == input.TEXCOORD0.y)) return clipped;",
+                      "wanted = uint(input.TEXCOORD0.y);"]
+            if "UnityInstancing_PerDraw0" in program.cbs.values():
+                # Even if the host requests instancing, never clamp four
+                # columns onto the last translation in the two-entry buffer.
+                eye = any(f.name.lower() == "sv_rendertargetarrayindex0" for f in program.outputs)
+                instance = "(mtl_InstanceID >> 1u)" if eye else "mtl_InstanceID"
+                lines += ["uint firstInstance = as_type<uint>(UnityDrawCallInfo[0].x);",
+                          f"if (firstInstance >= 2u || {instance} >= 2u - firstInstance) return clipped;"]
+        else:
+            lines += [f"if (any(input.TEXCOORD0 != float2(-{program.width}.0f, float(wanted)))) return clipped;"]
+        lines += ["v[0][0] = input.POSITION0;", "v[0][1].xyz = input.NORMAL0;",
                   "v[0][2] = input.TANGENT0;", "v[0][3].x = as_type<float>(mtl_InstanceID);"]
     else:
         require(program.vertices == 3, "expected triangle")
@@ -98,7 +114,15 @@ def vertex_setup(kind, pass_index, program):
     # (13 + attribute index) by metal_subprogram.
     channel_data = struct.pack("<II", sum(1 << x for x in channels), len(channels))
     channel_data += b"".join(struct.pack("<II", x, x + (x >= 4)) for x in channels)
-    return program.source(inputs, lines), channel_data
+    source = program.source(inputs, lines, marked_corner=kind == "blade3")
+    if kind == "blade3":
+        # The fog keyword shifts this quartet by one register. The packet
+        # carries a full-precision copy of the static material dimensions.
+        names = ("_BladeHeight", "_BladeHeightRandom", "_BladeWidth", "_BladeWidthRandom")
+        offsets = [program.globals.get(name) for name in names]
+        require(offsets in ([80, 84, 88, 92], [96, 100, 104, 108]), "grass dimension layout")
+        source = source.replace(f"VGlobals[{offsets[0] // 16}].", "input.TEXCOORD1.")
+    return source, channel_data
 
 
 def merge_light_uv(raw, target, vertex):

@@ -10,7 +10,7 @@ namespace Bsmac {
     // Only touches Metal-tagged prefab renderers in the validated map bundle.
     // The source mesh can be shared by ordinary scenery, arrows or colliders.
     public sealed class GeometryPreparation : MonoBehaviour {
-        readonly Dictionary<(int mesh, int slot, string kind, float tessellation), Mesh> cache = new();
+        readonly Dictionary<(int mesh, int slot, string kind, float tessellation, Vector4 dimensions), Mesh> cache = new();
         AssetBundle owner;
         int vertices;
 
@@ -102,13 +102,20 @@ namespace Bsmac {
                 tessellation = GeometryTopology.NearStages(mat.GetFloat("_BaseStages"), mat.GetFloat("_MaxStages"));
             else if (kind == "blade3" && mat.HasProperty("_TessellationUniform"))
                 tessellation = mat.GetFloat("_TessellationUniform");
-            var key = (original.GetInstanceID(), slot, kind, tessellation);
+            // The inspected grass has separate field, tree and lawn sizes. Its
+            // chart animates wind, colors and fog, never these four dimensions.
+            Vector4 dimensions = default;
+            if (kind == "blade3") {
+                dimensions = new Vector4(mat.GetFloat("_BladeHeight"), mat.GetFloat("_BladeHeightRandom"),
+                                         mat.GetFloat("_BladeWidth"), mat.GetFloat("_BladeWidthRandom"));
+            }
+            var key = (original.GetInstanceID(), slot, kind, tessellation, dimensions);
             if (!cache.TryGetValue(key, out Mesh mesh)) {
                 if (cache.Count >= 48 || vertices > 3500000) throw new InvalidOperationException("Map geometry budget exceeded");
                 mesh = new Mesh { name = source.Name + " (Metal)", indexFormat = IndexFormat.UInt32 };
                 try {
                     if (kind == "quad4") GeometryExpansion.Points(source, mesh, slot);
-                    else GeometryExpansion.Surface(source, mesh, slot, kind, tessellation);
+                    else GeometryExpansion.Surface(source, mesh, slot, kind, tessellation, dimensions);
                     if (mesh.vertexCount > 3500000 - vertices)
                         throw new InvalidOperationException("Map vertex budget exceeded");
                     vertices = checked(vertices + mesh.vertexCount);
@@ -122,6 +129,9 @@ namespace Bsmac {
                     throw;
                 }
             }
+            // The translated instance array only describes two transforms.
+            // Draw each patch with its own object matrix, still sharing the mesh.
+            if (kind == "blade3") mat.enableInstancing = false;
             filter.sharedMesh = mesh;
         }
 

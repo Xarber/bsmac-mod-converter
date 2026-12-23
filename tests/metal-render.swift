@@ -101,6 +101,12 @@ func makeState(_ pair: Pair, _ folder: URL, blades: Bool = false, packed: Bool =
         layout.attributes[3].offset = 44
         layout.layouts[30].stride = 52
     }
+    if blades && pair.label.hasPrefix("Roystan/") {
+        layout.attributes[4].format = .float4
+        layout.attributes[4].bufferIndex = 30
+        layout.attributes[4].offset = 52
+        layout.layouts[30].stride = 68
+    }
     if packed {
         for i in 4..<10 {
             layout.attributes[i].format = .float4
@@ -187,7 +193,8 @@ func grass(_ file: URL, long: Bool = false) throws {
             let y = Float(row) * 0.45 - 0.85
             let width = long ? 7 : 3
             for i in 0..<width {
-                vertices += [x, y, 0.5, 1, 0, 1, 0, 1, 0, 0, -1, -Float(width), Float(i)]
+                vertices += [x, y, 0.5, 1, 0, 1, 0, 1, 0, 0, -1, -Float(width), Float(long ? i : (i + 1) % 3)]
+                if !long { vertices += [0.35, 0, 0.16, 0] }
             }
         }
     }
@@ -204,7 +211,7 @@ func grass(_ file: URL, long: Bool = false) throws {
             if long && distant { continue }
             var input = vertices
             if !prepared {
-                for i in stride(from: 11, to: input.count, by: 13) {
+                for i in stride(from: 11, to: input.count, by: long ? 13 : 17) {
                     input[i] = 0.5
                     input[i + 1] = 0.5
                 }
@@ -222,8 +229,8 @@ func grass(_ file: URL, long: Bool = false) throws {
                 cb[0][12] = 1
                 cb[0][13] = 1
                 cb[0][18] = strength
-                cb[0][20] = 0.35
-                cb[0][22] = 0.16
+                // The prepared dimensions must win over a mismatched culling register.
+                cb[0][23] = 75
                 cb[0][24] = 10
                 cb[0][25] = 20
                 cb[0][37] = 1
@@ -269,7 +276,7 @@ func grass(_ file: URL, long: Bool = false) throws {
                 enc.drawIndexedPrimitives(type: .triangle, indexCount: indices.count, indexType: .uint32,
                                           indexBuffer: indexBuffer, indexBufferOffset: 0, instanceCount: layers)
             } else {
-                enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: vertices.count / 13, instanceCount: layers)
+                enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: vertices.count / 17, instanceCount: layers)
             }
             enc.endEncoding()
             try waitForGPU(cmd)

@@ -28,7 +28,8 @@ namespace Bsmac {
             target.bounds = bounds;
         }
 
-        internal static void Surface(GeometryInputs source, Mesh target, int slot, string kind, float tessellation) {
+        internal static void Surface(GeometryInputs source, Mesh target, int slot, string kind,
+                                     float tessellation, Vector4 dimensions) {
             int width = GeometryTopology.Width(kind);
             bool grass = width == 3 || width == 7;
             bool light = width == 8;
@@ -46,6 +47,16 @@ namespace Bsmac {
             var normals = new Vector3[count];
             var tangents = new Vector4[count];
             var coords = new Vector2[count];
+            // A separate UV stream keeps one material's dimensions per root
+            // across fog variants. Ordinary base submeshes retain zero UV1.
+            List<Vector4> bladeSizes = null;
+            if (width == 3) {
+                if (!(dimensions.x > 0 && dimensions.y >= 0 && dimensions.z > 0 && dimensions.w >= 0 &&
+                      dimensions.x + dimensions.y <= 2 && dimensions.z + dimensions.w <= 1))
+                    throw new InvalidDataException("Invalid grass blade dimensions");
+                bladeSizes = new List<Vector4>(count);
+                for (int i = 0; i < first; ++i) bladeSizes.Add(default);
+            }
             var packed = new List<Vector4>[6];
             if (!grass) {
                 for (int j = 0; j < packed.Length; j++) {
@@ -86,6 +97,7 @@ namespace Bsmac {
                             positions[v] = pos;
                             normals[v] = normal;
                             tangents[v] = tangent;
+                            bladeSizes?.Add(dimensions);
                             coords[v] = new Vector2(-width, i); // Only prepared roots can emit grass.
                         }
                     }
@@ -105,6 +117,7 @@ namespace Bsmac {
             target.normals = normals;
             target.tangents = tangents;
             target.uv = coords;
+            if (bladeSizes != null) target.SetUVs(1, bladeSizes);
             if (!grass) for (int j = 0; j < packed.Length; ++j) target.SetUVs(j + 1, packed[j]);
             target.subMeshCount = subMeshes;
             for (int i = 0; i < subMeshes; ++i) {

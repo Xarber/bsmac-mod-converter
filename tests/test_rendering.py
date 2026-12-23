@@ -86,10 +86,21 @@ def test_geometry_decoder_and_bounds():
     raw = fake_stage()
     stage = dx.Emitter(raw, {"binds": [], "textures": []})
     assert stage.width == 3 and stage.vertices == 1
+    with pytest.raises(ValueError, match="dimension layout"):
+        geometry.vertex_setup("blade3", 0, stage)
+    stage.globals = {"_BladeHeight": 80, "_BladeHeightRandom": 84, "_BladeWidth": 88, "_BladeWidthRandom": 92}
+    stage.body += ["o[1] = VGlobals[5].xxxx + VGlobals[6].xxxx;"]
     msl, channels = geometry.vertex_setup("blade3", 0, stage)
-    assert "vid % 3u" in msl and "finish(o)" in msl and "mtl_Position" in msl
-    assert struct.unpack_from("<II", channels) == (23, 4)
-    assert "input.TEXCOORD0 != float2(-3.0f, float(wanted))" in msl
+    assert "vid % 3u" not in msl and "finish(o)" in msl and "mtl_Position" in msl
+    assert struct.unpack_from("<II", channels) == (55, 5)
+    assert "input.TEXCOORD0.x != -3.0f" in msl and "wanted = uint(input.TEXCOORD0.y)" in msl
+    assert "input.TEXCOORD1.xxxx" in msl and "VGlobals[5].xxxx" not in msl
+    assert "firstInstance" not in msl
+    stage.cbs[2] = "UnityInstancing_PerDraw0"
+    stage.globals = {name: offset + 16 for name, offset in stage.globals.items()}
+    instanced, _ = geometry.vertex_setup("blade3", 0, stage)
+    assert "firstInstance >= 2u" in instanced and "VGlobals[5].xxxx" in instanced
+    assert "VGlobals[6].xxxx" not in instanced
     with pytest.raises(ValueError, match="count"):
         geometry.vertex_setup("blade7", 0, stage)
     with pytest.raises(ValueError, match="count"):

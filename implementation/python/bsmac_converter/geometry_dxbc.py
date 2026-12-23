@@ -164,6 +164,8 @@ class Emitter:
         self.outputs = signature(parts, True)
         self.cbs = {slot: ("VGlobals" if name == "$Globals" else name)
                     for name, kind, slot, _ in params["binds"] if kind == 1}
+        self.globals = {field[0]: field[-1] for name, _, fields, _ in params.get("cbs", ())
+                        if name == "$Globals" for field in fields}
         self.sizes = {}
         self.textures = {}
         self.samplers = {}
@@ -387,7 +389,7 @@ class Emitter:
             raise ValueError(f"Unknown geometry opcode {op}")
         self.write(dest, value, ty, bool(word & 0x2000))
 
-    def source(self, attributes, setup):
+    def source(self, attributes, setup, *, marked_corner=False):
         """Generate the Unity Metal entry point and the exact GS output interface."""
         fields = []
         pack = []
@@ -430,7 +432,8 @@ class Emitter:
             "    clipped.mtl_Position = float4(0.0f, 0.0f, -1.0f, 1.0f);",
             "    clipped.mtl_Layer = mtl_InstanceID & 1u;" if layer else "",
             f"    uint primitive = vid / {self.width}u;",
-            f"    uint wanted = vid % {self.width}u, emitted = 0u;",
+            ("    uint wanted = 0u, emitted = 0u;" if marked_corner else
+             f"    uint wanted = vid % {self.width}u, emitted = 0u;"),
             f"    float4 v[{self.vertices}][6] = {{}}, o[16] = {{}}, r[{self.temps}] = {{}};",
             *(f"    float4 x{n}[{size}] = {{}};" for n, size in self.arrays.items()),
             *("    " + s for s in setup),
