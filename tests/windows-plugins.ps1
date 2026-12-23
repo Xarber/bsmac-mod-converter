@@ -6,6 +6,11 @@ $checks = @(
     'implementation/tools/MultiplayerCosmetics/Settings.cs',
     'implementation/tools/MultiplayerCosmetics/Preferences.cs',
     'implementation/tools/VivifyMetalBridge/GeometryTopology.cs',
+    'implementation/tools/VivifyMetalBridge/GeometryInputs.cs',
+    'implementation/tools/VivifyMetalBridge/GeometryExpansion.cs',
+    'implementation/tools/BsmacMenuRecovery/CanvasBinding.cs',
+    'implementation/tools/BsmacMenuRecovery/MenuIcon.cs',
+    'tests/managed-checks/RenderFixtures.cs',
     'tests/managed-checks/MenuFixtures.cs',
     'tests/managed-checks/Program.cs'
 ) | ForEach-Object { Join-Path $root $_ }

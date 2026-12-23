@@ -8,5 +8,9 @@
     <Compile Include="../../implementation/tools/MultiplayerCosmetics/Preferences.cs"/>
     <Compile Include="../../implementation/tools/MultiplayerCosmetics/Settings.cs"/>
     <Compile Include="../../implementation/tools/VivifyMetalBridge/GeometryTopology.cs"/>
+    <Compile Include="../../implementation/tools/VivifyMetalBridge/GeometryInputs.cs"/>
+    <Compile Include="../../implementation/tools/VivifyMetalBridge/GeometryExpansion.cs"/>
+    <Compile Include="../../implementation/tools/BsmacMenuRecovery/CanvasBinding.cs"/>
+    <Compile Include="../../implementation/tools/BsmacMenuRecovery/MenuIcon.cs"/>
   </ItemGroup>
 </Project>

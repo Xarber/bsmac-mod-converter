@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
 using System.Linq;
+using System.Collections.Generic;
+using System.IO;
+using System.Security.Cryptography;
 using System.Reflection;
 using System.Threading.Tasks;
 using System.Xml.Linq;
@@ -43,6 +46,15 @@ public static class ManagedChecks {
                         "grass outside source triangle");
             }
         }
+        int[] triangle = { 0, 1, 2 };
+        Check(GeometryTopology.FaceCount(triangle, 3, 3, 3) == 1, "available mesh");
+        Reject(() => GeometryTopology.FaceCount(Array.Empty<int>(), 123264, 0, 20881));
+        Reject(() => GeometryTopology.FaceCount(triangle, 3, 0, 3));
+        Reject(() => GeometryTopology.FaceCount(triangle, 3, 2, 2));
+        Reject(() => GeometryTopology.FaceCount(new[] { 0, 1, -1 }, 3, 3, 3));
+        Reject(() => GeometryTopology.FaceCount(new[] { 0, 1 }, 2, 3, 3));
+        Check(GeometryTopology.Roots(41088, 5, false).Length == 4, "terrain budget");
+        Check(GeometryTopology.Roots(972, 5, false).Length == 25, "canopy density");
         Check(GeometryTopology.Roots(1, 4, false).Length == 16, "triangle domains");
         Check(GeometryTopology.Roots(1, 4, true).Length == 15, "point domains");
         Reject(() => GeometryTopology.Indices(0, 1));
@@ -51,6 +63,63 @@ public static class ManagedChecks {
         Reject(() => GeometryTopology.Indices(6, 1));
         Reject(() => GeometryTopology.Roots(60000, 1, true));
         Reject(() => GeometryTopology.Roots(1, float.NaN, false));
+    }
+
+    static void TestGeometryInputs() {
+        static string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+        static void Invalid(Action action) {
+            try { action(); } catch (Exception e) when (e is IOException || e is InvalidDataException || e is ArgumentException) {
+                return;
+            }
+            throw new Exception("Invalid geometry packet accepted");
+        }
+        var allowed = new HashSet<string> { "blade3" };
+        using var buffer = new MemoryStream();
+        using var writer = new BinaryWriter(buffer);
+        writer.Write(0x474d5342);
+        writer.Write(1); writer.Write(1);
+        writer.Write("blade3"); writer.Write("Plane");
+        writer.Write(3); writer.Write(1);
+        for (int i = 0; i < 42; ++i) writer.Write(i * 0.1f);
+        writer.Write(3); writer.Write(0); writer.Write(1); writer.Write(2);
+        byte[] raw = buffer.ToArray();
+        var result = GeometryInputs.Read(raw, Hash(raw), allowed);
+        var item = result[("blade3", "Plane")];
+        Check(RenderFixtures.Expand(item, 2) == 12, "single surface");
+        Check(item.VertexCount == 3 && item.InputCount(item.PartForSlot(0)) == 3, "mesh packet");
+        Invalid(() => item.PartForSlot(1));
+        Invalid(() => GeometryInputs.Read(raw, Hash(new byte[0]), allowed));
+        Invalid(() => GeometryInputs.Read(raw, Hash(raw), new HashSet<string> { "cut12" }));
+        foreach (var size in new[] { 5, 12, 16, 29, 66, raw.Length - 1, raw.Length + 1 }) {
+            var broken = raw.ToArray();
+            Array.Resize(ref broken, size);
+            Invalid(() => GeometryInputs.Read(broken, Hash(broken), allowed));
+        }
+        raw[raw.Length - 4] = 3;
+        Invalid(() => GeometryInputs.Read(raw, Hash(raw), allowed));
+
+        // Optional locally converted geometry. Never upload packets to CI.
+        var directory = Environment.GetEnvironmentVariable("BSMAC_GEOMETRY_TEST_INPUTS");
+        if (string.IsNullOrEmpty(directory)) return;
+        foreach (var (map, kinds, records) in new[] { ("43a4b", "blade3", 3), ("43a25", "blade7", 1),
+                   ("43999", "cut12,outline12", 3), ("43a5d", "light8,quad4", 6) }) {
+            var bytes = File.ReadAllBytes(Path.Combine(directory, map + ".test.bin"));
+            var meshes = GeometryInputs.Read(bytes, Hash(bytes), new HashSet<string>(kinds.Split(',')));
+            Check(meshes.Count == records, "source geometry count");
+            int vertices = 0;
+            foreach (var entry in meshes.Values) {
+                vertices += RenderFixtures.Expand(entry, 5);
+                if (entry.Kind == "quad4") Check(entry.PointCount == 409920, "particle count");
+                if (entry.Kind == "light8" && entry.Name == "Sphere")
+                    Check(entry.PartForSlot(1) == 0, "additional material redraws the last submesh");
+                if (entry.Kind == "blade3" && entry.Name == "Plane.001")
+                    Check(entry.InputCount(0) == 123264 && entry.VertexCount == 20881, "terrain");
+                if (entry.Kind == "blade3" && entry.Parts.Length == 2)
+                    Check(entry.InputCount(1) == 2916, "tree foliage");
+            }
+            Check(vertices > 0 && vertices <= 3500000, "expansion budget");
+            Console.WriteLine($"Expanded {records} local mesh records into {vertices} vertices for {map}.");
+        }
     }
 
     static async Task TestMenu() {
@@ -105,6 +174,8 @@ public static class ManagedChecks {
 
     public static async Task Main() {
         TestTopology();
+        TestGeometryInputs();
+        RenderFixtures.TestMenuRecovery();
         await TestMenu();
         Console.WriteLine("Passed topology, menu lifecycle, active refresh routing and 64 switch combinations.");
     }
