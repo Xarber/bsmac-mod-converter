@@ -17,3 +17,9 @@ An original free NativeAvatarRenderer is prepared under implementation/tools. It
 - [VRChat OSC trackers](https://docs.vrchat.com/docs/osc-trackers) are an application-specific receiving interface. Their existence does not prove that Beat Saber or MoltenVR receives those trackers.
 
 No ready-to-install, verified Xbox One Kinect → skeleton tracking → calibrated MoltenVR/Beat Saber tracker pipeline was established. The gap is both pose estimation and a supported receiver/protocol, not just USB access. No tracking software, SDK, driver or new paid hardware was installed. A prototype would be a separate development task requiring real Kinect/USB testing and validation of MoltenVR's tracker ingestion interface. Camera2's VMC camera-output settings are not evidence of body-tracker input.
+
+## Third-person desktop and replay support (0.2.0)
+
+NativeAvatarRenderer follows BeatLeader’s priority player through the player transforms assigned by its replay manager. Missing replay poses hide the model. Desktop mode estimates hands and points the head along the mouse ray from the main camera. Stereo mode requires both controllers. These modes never write to the player rig.
+
+Camera callbacks restrict this model to Camera2 Positionable views with the avatar layer enabled and BeatLeader static or flying views. A 60 cm head clearance protects close shots. Optional plugin member names target the local 1.40.8 installation. After updates, test a menu pointer sweep, a replay with a player change and a switch between first person and static or flying views. Confirm the face stays out of first person and Camera2 Hidden suppresses the model. Managed checks cover selection and visibility rules only.

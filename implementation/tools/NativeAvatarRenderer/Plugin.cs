@@ -60,7 +60,7 @@ namespace Bsmac.AvatarRendering {
                 avatar.SetLightColor(Color.white);
                 tracking.Model = avatar.gameObject;
                 tracking.Model.SetActive(false);
-                Plugin.Log.Info("Loaded the saved built-in avatar on the third-person layer. Awaiting real HMD/controller poses.");
+                Plugin.Log.Info("Loaded the saved built-in avatar on the third-person layer. Waiting for replay, FPFC or VR poses.");
             } catch (Exception error) {
                 Plugin.Log.Error("Built-in avatar renderer could not initialize: " + error);
                 Dispose();
@@ -78,20 +78,95 @@ namespace Bsmac.AvatarRendering {
         public AvatarPoseData currentPose { get; private set; }
         public MultiplayerAvatarsData avatarsData => Visual;
         public event Action<AvatarPoseData> poseDidChangeEvent;
-        void LateUpdate() {
-            if (Time.unscaledTime >= nextSearch && (head == null || left == null || right == null)) {
-                nextSearch = Time.unscaledTime + 1f;
-                head = Resources.FindObjectsOfTypeAll<Camera>().FirstOrDefault(c => c.isActiveAndEnabled && c.stereoEnabled &&
-                    (c.name == "MainCamera" || c.name == "MenuMainCamera"));
-                var controllers = Resources.FindObjectsOfTypeAll<VRController>().Where(c => c.isActiveAndEnabled).ToArray();
-                left = controllers.FirstOrDefault(c => c.node == XRNode.LeftHand);
-                right = controllers.FirstOrDefault(c => c.node == XRNode.RightHand);
+        readonly Spectator spectator = new Spectator();
+        Renderer[] meshes = Array.Empty<Renderer>();
+        TrackingSource source;
+        Vector3 eyes;
+        Camera lastVisible;
+        void OnEnable() {
+            Camera.onPreCull += BeforeCamera;
+            Camera.onPostRender += AfterCamera;
+        }
+        void OnDisable() {
+            Camera.onPreCull -= BeforeCamera;
+            Camera.onPostRender -= AfterCamera;
+            SetVisible(false, 3);
+        }
+        void SetVisible(bool show, int layer) {
+            foreach (var mesh in meshes) {
+                if (mesh == null) continue;
+                mesh.forceRenderingOff = !show;
+                if (mesh.gameObject.layer != layer) mesh.gameObject.layer = layer;
             }
-            bool tracked = head != null && head.isActiveAndEnabled && left != null && left.isActiveAndEnabled && right != null && right.isActiveAndEnabled;
-            if (Model != null && Model.activeSelf != tracked) Model.SetActive(tracked);
+        }
+        void BeforeCamera(Camera c) {
+            if (source == TrackingSource.None || Model == null) return;
+            var view = source == TrackingSource.Replay ? spectator.ReplayView(c) : null;
+            bool layer = (c.cullingMask & 8) != 0;
+            bool show = c != head && !c.stereoEnabled && AvatarPolicy.Show(spectator.Positionable(c),
+                layer, view, (eyes - c.transform.position).sqrMagnitude);
+            // Change only our own meshes when the replay camera excludes the avatar layer.
+            SetVisible(show, show && !layer ? 0 : 3);
+            if (show && lastVisible == null) {
+                lastVisible = c;
+                Plugin.Log.Info($"Third-person avatar enabled for {c.name} ({source}, {meshes.Length} renderers).");
+            }
+        }
+        void AfterCamera(Camera c) => SetVisible(false, 3);
+
+        static Pose World(Transform t) => new Pose(t.position, t.rotation);
+        static Pose Pointer(Camera camera) {
+            var t = camera.transform;
+            var mouse = Input.mousePosition;
+            var direction = camera.pixelRect.Contains(mouse) ? camera.ScreenPointToRay(mouse).direction : t.forward;
+            return new Pose(t.position, Quaternion.LookRotation(direction, t.up));
+        }
+        void LateUpdate() {
+            if (Model == null) return;
+            if (Time.unscaledTime >= nextSearch) {
+                nextSearch = Time.unscaledTime + 1f;
+                spectator.Refresh();
+                head = Camera.main;
+                if (head == null || head.name == "ReplayerViewCamera")
+                    head = FindObjectsOfType<Camera>().FirstOrDefault(c => c.isActiveAndEnabled &&
+                        (c.name == "MainCamera" || c.name == "MenuMainCamera"));
+                if (head != null && head.stereoEnabled) {
+                    var controllers = FindObjectsOfType<VRController>().Where(c => c.isActiveAndEnabled).ToArray();
+                    left = controllers.FirstOrDefault(c => c.node == XRNode.LeftHand);
+                    right = controllers.FirstOrDefault(c => c.node == XRNode.RightHand);
+                }
+                meshes = Model.GetComponentsInChildren<Renderer>(true);
+                SetVisible(false, 3);
+            }
+            bool recorded = spectator.Recorded(out var h, out var l, out var r);
+            var next = AvatarPolicy.Select(spectator.Replay, recorded, head != null && head.isActiveAndEnabled,
+                head != null && head.stereoEnabled, left != null && left.isActiveAndEnabled && right != null && right.isActiveAndEnabled);
+            if (next != source) {
+                lastVisible = null;
+                source = next;
+                Plugin.Log.Info("Avatar pose source " + source);
+            }
+            bool tracked = source != TrackingSource.None;
+            if (Model.activeSelf != tracked) Model.SetActive(tracked);
             if (!tracked) return;
-            currentPose = new AvatarPoseData(new Pose(head.transform.position, head.transform.rotation),
-                new Pose(left.transform.position, left.transform.rotation), new Pose(right.transform.position, right.transform.rotation));
+            Pose face, a, b;
+            if (recorded) {
+                face = World(h);
+                a = World(l);
+                b = World(r);
+            } else if (source == TrackingSource.Controllers) {
+                face = World(head.transform);
+                a = World(left.transform);
+                b = World(right.transform);
+            } else {
+                face = Pointer(head);
+                var body = Quaternion.Euler(0, head.transform.eulerAngles.y, 0);
+                a = new Pose(face.position + body * new Vector3(-.25f, -.58f, .14f), body * Quaternion.Euler(65, 0, 0));
+                b = new Pose(face.position + body * new Vector3(.2f, -.24f, 0) +
+                    face.rotation * Vector3.forward * .42f, face.rotation);
+            }
+            eyes = face.position;
+            currentPose = new AvatarPoseData(face, a, b);
             poseDidChangeEvent?.Invoke(currentPose);
         }
     }

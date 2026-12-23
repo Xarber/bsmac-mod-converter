@@ -5,6 +5,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../implementation/tools/NativeAvatarRenderer/AvatarPolicy.cs"/>
     <Compile Include="../../implementation/tools/MultiplayerCosmetics/Preferences.cs"/>
     <Compile Include="../../implementation/tools/MultiplayerCosmetics/Settings.cs"/>
     <Compile Include="../../implementation/tools/VivifyMetalBridge/GeometryTopology.cs"/>

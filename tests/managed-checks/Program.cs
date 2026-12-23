@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
+using Bsmac.AvatarRendering;
 using System.Linq;
 using System.Collections.Generic;
 using System.IO;
@@ -182,6 +183,13 @@ public static class ManagedChecks {
     }
 
     public static async Task Main() {
+        Check(AvatarPolicy.Select(true, true, false, false, false) == TrackingSource.Replay, "recorded poses without headset");
+        Check(AvatarPolicy.Select(true, false, true, false, true) == TrackingSource.None, "wait for replay");
+        Check(AvatarPolicy.Select(false, false, true, false, false) == TrackingSource.Pointer, "desktop menu");
+        Check(AvatarPolicy.Select(false, false, true, true, true) == TrackingSource.Controllers, "VR");
+        Check(!AvatarPolicy.Show(false, true, "BeatLeader.Replayer.PlayerViewCameraView", 9), "first person");
+        Check(AvatarPolicy.Show(false, false, "BeatLeader.Replayer.StaticCameraView", 4), "replay spectator");
+        Check(AvatarPolicy.Show(true, true, null, 4) && !AvatarPolicy.Show(true, false, null, 4) && !AvatarPolicy.Show(true, true, null, .1f), "Camera2 mask and proximity");
         TestTopology();
         TestGeometryInputs();
         RenderFixtures.TestMenuRecovery();

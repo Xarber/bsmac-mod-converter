@@ -7,6 +7,7 @@
     <Reference Include="netstandard"><HintPath>$(GameResources)/Beat Saber_Data/Managed/netstandard.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.CoreModule"><HintPath>$(GameResources)/Beat Saber_Data/Managed/UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.XRModule"><HintPath>$(GameResources)/Beat Saber_Data/Managed/UnityEngine.XRModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.InputLegacyModule"><HintPath>$(GameResources)/Beat Saber_Data/Managed/UnityEngine.InputLegacyModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="IPA.Loader"><HintPath>$(GameResources)/Beat Saber_Data/Managed/IPA.Loader.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="SiraUtil"><HintPath>$(GameResources)/Plugins/SiraUtil.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Zenject"><HintPath>$(GameResources)/Beat Saber_Data/Managed/Zenject.dll</HintPath><Private>false</Private></Reference>
