@@ -183,3 +183,4 @@ T71 build gate. The shared change, regression fixtures, documentation, Swift typ
 - T76 · Supersedes T75 floor pose. Implemented standing rest beside the avatar, pending Camera2 visual check.
 - T76 · Verified 30afaae on native 1.40.8 with Camera2. Build clean, tracking mask zero, both hands visible at hip height. Physical controller transition untested.
 - T77 · In Progress · Move idle hands back 15 cm and rotate mirrored fingers downward. Check Camera2.
+- T77 · Fingers down confirmed in Camera2. T78 · In progress · Rotate palms inward and add master and independent menu, gameplay and replay switches. Verify all 16 combinations and native registration.

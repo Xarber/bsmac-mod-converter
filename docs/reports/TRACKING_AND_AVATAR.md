@@ -35,3 +35,5 @@ Version 0.2.2 uses MenuPlayerController.leftController and rightController for F
 0.2.5 supersedes the floor pose. Each untracked menu hand hangs beside the avatar, 28.5 cm out and 77 cm below eye level. Check that looking up or down leaves both hands beside the torso and connecting one controller takes over only that hand.
 
 0.2.6 shifts the resting hands 15 cm back from the previous pose and rolls each mirrored hand toward the floor. Check fingertip direction and hip alignment from behind.
+
+0.3.0 turns idle palms inward. Mod Settings → Native Avatar Renderer offers Render Avatar plus independent Menu, Gameplay and Replays switches. BSIPA saves each choice immediately. All default on. The master suppresses every scene without changing the others. BeatLeader replay detection takes priority over gameplay. Test the menu switch live and compare a normal song and a replay with opposite settings.

@@ -1,0 +1,6 @@
+<vertical child-control-height="false">
+  <toggle-setting text="Render Avatar" value="enabled" apply-on-change="true" />
+  <toggle-setting text="Menu" value="menu" apply-on-change="true" />
+  <toggle-setting text="Gameplay" value="gameplay" apply-on-change="true" />
+  <toggle-setting text="Replays" value="replays" apply-on-change="true" />
+</vertical>

@@ -183,6 +183,12 @@ public static class ManagedChecks {
     }
 
     public static async Task Main() {
+        for (int mask = 0; mask < 16; mask++) {
+            var prefs = new AvatarPreferences { Enabled = (mask & 1) != 0, Menu = (mask & 2) != 0, Gameplay = (mask & 4) != 0, Replays = (mask & 8) != 0 };
+            Check(prefs.Allows(true, false) == ((mask & 3) == 3), "avatar menu");
+            Check(prefs.Allows(false, false) == ((mask & 5) == 5), "avatar gameplay");
+            Check(prefs.Allows(false, true) == ((mask & 9) == 9), "avatar replay");
+        }
         Check(AvatarPolicy.Select(true, true, false, false, false) == TrackingSource.Replay, "recorded poses without headset");
         Check(AvatarPolicy.Select(true, false, true, false, true) == TrackingSource.None, "wait for replay");
         Check(AvatarPolicy.Select(false, false, true, false, false) == TrackingSource.Pointer, "desktop menu");

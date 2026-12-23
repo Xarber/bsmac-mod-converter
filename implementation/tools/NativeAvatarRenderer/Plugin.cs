@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using BeatSaber.AvatarCore;
 using IPA;
+using IPA.Config.Stores;
 using SiraUtil.Zenject;
 using UnityEngine;
 using UnityEngine.XR;
@@ -11,26 +12,35 @@ using Zenject;
 
 namespace Bsmac.AvatarRendering {
     [Plugin(RuntimeOptions.SingleStartInit)]
-    public sealed class Plugin {
+    public sealed partial class Plugin {
         internal static IPA.Logging.Logger Log;
         [Init]
-        public Plugin(IPA.Logging.Logger logger, Zenjector zenjector) {
+        public Plugin(IPA.Logging.Logger logger, Zenjector zenjector, IPA.Config.Config config) {
             Log = logger;
-            zenjector.Install<RendererInstaller>(Location.Menu);
+            Options = config.Generated<AvatarPreferences>();
+            zenjector.Install<MenuRendererInstaller>(Location.Menu);
             zenjector.Install<RendererInstaller>(Location.Player);
         }
-        [OnEnable] public void Enable() { }
+
+    }
+
+    public sealed class MenuRendererInstaller : Installer {
+        public override void InstallBindings() => Container.BindInterfacesTo<RendererService>().AsSingle().WithArguments(true);
     }
 
     public sealed class RendererInstaller : Installer {
-        public override void InstallBindings() => Container.BindInterfacesTo<RendererService>().AsSingle();
+        public override void InstallBindings() => Container.BindInterfacesTo<RendererService>().AsSingle().WithArguments(false);
     }
 
     public sealed class RendererService : IInitializable, IDisposable {
         readonly DiContainer container;
         GameObject host;
         bool disposed;
-        public RendererService(DiContainer container) { this.container = container; }
+        readonly bool menuScene;
+        public RendererService(DiContainer container, bool menuScene) {
+            this.container = container;
+            this.menuScene = menuScene;
+        }
         public void Initialize() { _ = Load(); }
         async Task Load() {
             try {
@@ -54,6 +64,7 @@ namespace Bsmac.AvatarRendering {
                 avatar.transform.localRotation = Quaternion.identity;
                 foreach (var child in host.GetComponentsInChildren<Transform>(true)) child.gameObject.layer = 3;
                 var tracking = host.AddComponent<LiveAvatarTracking>();
+                tracking.MenuScene = menuScene;
                 tracking.Visual = visual;
                 avatar.SetVisualDataProvider(tracking);
                 avatar.SetPoseDataProvider(tracking);
@@ -72,6 +83,8 @@ namespace Bsmac.AvatarRendering {
     public sealed class LiveAvatarTracking : MonoBehaviour, IAvatarPoseDataProvider, IAvatarVisualDataProvider {
         internal MultiplayerAvatarsData Visual;
         internal GameObject Model;
+        internal bool MenuScene;
+        bool Allowed => Plugin.Options.Allows(MenuScene, spectator.Replay);
         Camera head;
         VRController left, right;
         float nextSearch;
@@ -93,7 +106,8 @@ namespace Bsmac.AvatarRendering {
             if (tracked) return World(controller.transform);
             var offset = new Vector3(side * .285f, -.77f, -.105f);
             return new Pose(torso.position + torso.rotation * offset,
-                torso.rotation * Quaternion.AngleAxis(side * 90f, Vector3.forward) * Quaternion.Euler(90f, 0f, 0f));
+                torso.rotation * Quaternion.AngleAxis(-side * 90f, Vector3.up) *
+                Quaternion.AngleAxis(side * 90f, Vector3.forward) * Quaternion.Euler(90f, 0f, 0f));
         }
         SaberManager sabers;
         MenuPlayerController menu;
@@ -133,7 +147,7 @@ namespace Bsmac.AvatarRendering {
             }
         }
         void BeforeCamera(Camera c) {
-            if (source == TrackingSource.None || Model == null) return;
+            if (!Allowed || source == TrackingSource.None || Model == null) return;
             var view = source == TrackingSource.Replay ? spectator.ReplayView(c) : null;
             bool layer = (c.cullingMask & 8) != 0;
             bool show = c != head && !c.stereoEnabled && AvatarPolicy.Show(spectator.Positionable(c),
@@ -174,6 +188,11 @@ namespace Bsmac.AvatarRendering {
                 }
                 meshes = Model.GetComponentsInChildren<Renderer>(true);
                 SetVisible(false, 3);
+            }
+            if (!Allowed) {
+                if (Model.activeSelf) Model.SetActive(false);
+                source = TrackingSource.None;
+                return;
             }
             bool recorded = spectator.Recorded(out var h, out var l, out var r);
             var next = AvatarPolicy.Select(spectator.Replay, recorded, head != null && head.isActiveAndEnabled,

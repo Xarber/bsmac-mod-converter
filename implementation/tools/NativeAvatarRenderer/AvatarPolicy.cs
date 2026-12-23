@@ -15,3 +15,15 @@ namespace Bsmac.AvatarRendering {
                 replayView == "BeatLeader.Replayer.FlyingCameraView");
     }
 }
+
+namespace Bsmac.AvatarRendering {
+    public class AvatarPreferences {
+        public virtual bool Enabled { get; set; } = true;
+        public virtual bool Menu { get; set; } = true;
+        public virtual bool Gameplay { get; set; } = true;
+        public virtual bool Replays { get; set; } = true;
+
+        internal bool Allows(bool menu, bool replay) =>
+            Enabled && (replay ? Replays : menu ? Menu : Gameplay);
+    }
+}
