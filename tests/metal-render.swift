@@ -90,6 +90,8 @@ func makeState(_ pair: Pair, _ folder: URL, blades: Bool = false, packed: Bool =
         color.isBlendingEnabled = true
         color.sourceRGBBlendFactor = .one
         color.destinationRGBBlendFactor = .oneMinusSourceAlpha
+        color.sourceAlphaBlendFactor = .one
+        color.destinationAlphaBlendFactor = .oneMinusSourceAlpha
     }
     let layout = MTLVertexDescriptor()
     layout.attributes[0].format = .float4
@@ -720,7 +722,7 @@ func checkInflection(_ file: URL, layers: Int) throws {
 
 // Render the original layers in order. White clear makes a clipped shell
 // visible even when the subsequent additive materials are individually valid.
-func checkSky(_ file: URL, layers: Int) throws {
+func checkSky(_ file: URL, layers: Int, background: [Float], flower: [Float]) throws {
     let list = try JSONDecoder().decode([Pair].self, from: Data(contentsOf: file))
     func state(_ name: String, pass: Int = 0, depth: Bool = false, overlay: Bool = false) throws -> MTLRenderPipelineState {
         let prefix = "You/\(name) s0 p\(pass) v\(layers - 1 + (depth ? 2 : 0)) "
@@ -731,16 +733,17 @@ func checkSky(_ file: URL, layers: Int) throws {
     let depth = try depthSource(.r32Float, layers, clear: 0)
     let pad = [Float](repeating: 0, count: 8)
     func dark() throws -> MTLTexture {
-        let target = try draw(base, depth, layers, pad + [0,0,0,0,1], distance: 4576.4)
+        let target = try draw(base, depth, layers, background, distance: 4576.4)
         for eye in 0..<layers {
-            try check(pixels(target, eye).allSatisfy { $0 == 0 }, "Clipped black shell in eye \(eye)")
+            try check(pixels(target, eye).allSatisfy { $0 == 0 }, "Black shell clipped or leaking glow in eye \(eye)")
         }
         return target
     }
-    let prop = try draw(base, depth, layers, pad + [0,0.8,1,1,1], distance: 300)
+    let prop = try draw(base, depth, layers, flower, distance: 300)
     for eye in 0..<layers {
         let rgba = pixels(prop, eye)
-        try check(rgba[0] == 0 && rgba[1] > 0.79 && rgba[2] == 1, "Lost flower color")
+        try check(rgba[0] == 0 && (0.59...0.63).contains(rgba[1]) && rgba[2] == 1 && rgba[3] == 1,
+                  "Lost flower color or glow")
     }
     func inspect(_ image: MTLTexture, _ label: String, minimum: Int) throws {
         for eye in 0..<layers {
@@ -790,7 +793,36 @@ func checkSky(_ file: URL, layers: Int) throws {
     print("Verified colored rings through both blur passes, integer and float uploads, layers", layers)
 }
 
+func checkMountain(_ file: URL, variant: Int, globals: [Float]) throws {
+    func sample(_ z: Int, _ time: Float) throws -> [[Float]] {
+        try shade(file, name: "You/EndingMountains", variant: variant,
+                  fields: "float3 n [[user(TEXCOORD0)]]; float4 p [[user(TEXCOORD1)]];",
+                  setup: "v.n = normalize(float3(0,-0.5,1)); v.p = float4((uv-0.5f)*100.0f,\(z),1);",
+                  inputs: [globals, [0,time], [0]])
+    }
+    // Hold chart state and camera fixed while Unity time crosses both signs
+    // of the light's sine wave twice. Only surfaces within reach can pulse.
+    let near = try sample(5, 0)
+    for step in 0..<32 {
+        let slices = try sample(5, .pi * (Float(step) + 0.5) / 8)
+        for (i, values) in slices.enumerated() {
+            try check(values.allSatisfy { $0.isFinite && $0 >= 0 && $0 < 0.01 } && values.contains { $0 > 0.001 },
+                      "Mountain foreground is missing or overexposed")
+            try check(values == near[i], "Foreground changed with the song held still")
+        }
+    }
+    let low = try sample(355, 1.5 * .pi)
+    let high = try sample(355, 0.5 * .pi)
+    for (a, b) in zip(low, high) {
+        try check((a + b).allSatisfy { $0.isFinite && $0 >= 0 && $0 < 0.25 } &&
+                  zip(a, b).contains { $1 - $0 > 0.001 }, "Missing or clipped local light")
+    }
+    print("Verified steady mountain foreground and animated local light, layers", near.count)
+}
+
 func checkColors(_ song: URL, notes: URL) throws {
+    let path = song.deletingLastPathComponent().appendingPathComponent("materials.json")
+    let materials = try JSONDecoder().decode([String: [Float]].self, from: Data(contentsOf: path))
     let offsets = [Float](repeating: 0, count: 8)
     let name = "Vivify/CustomObjects/CustomNote"
     let fields = "float3 p [[user(TEXCOORD0)]]; float f [[user(TEXCOORD3)]]; " +
@@ -817,7 +849,11 @@ func checkColors(_ song: URL, notes: URL) throws {
         let count = layer + 1
         print("Verified two-sided note colors, ordinary and instanced, layers", count)
         try checkInflection(song, layers: count)
-        try checkSky(song, layers: count)
+        let fragment = 2 + layer
+        guard let background = materials["Black-\(fragment)"], let flower = materials["FlowerTiddle-\(fragment)"],
+              let mountains = materials["EndingMountains-\(fragment)"] else { throw Check.failed("Missing material") }
+        try checkSky(song, layers: count, background: background, flower: flower)
+        try checkMountain(song, variant: fragment, globals: mountains)
         let black = texture(.rgba16Float, count, cpu: true)
         let zeros = [UInt16](repeating: 0, count: edge * edge * 4)
         for slice in 0..<count {
@@ -846,23 +882,6 @@ func checkColors(_ song: URL, notes: URL) throws {
             }
         }
         print("Verified black blur source, zero samples and panel fade, layers", count)
-        var last: [Float]?
-        for time: Float in [100, 100.02, 100.04, 100.06] {
-            let slices = try shade(song, name: "You/EndingMountains", variant: 2 + layer,
-                                   fields: "float3 n [[user(TEXCOORD0)]]; float4 p [[user(TEXCOORD1)]];",
-                                   setup: "v.n = float3(0,0,1); v.p = float4((uv-0.5f)*100.0f,355,1);",
-                                   inputs: [offsets + [0,0,0,0,52.5,-43.1,419.82,241.9,1,1,1,0.888,11.04,
-                                                       0.435,0.435,0.529,0.031,504.1], [0,time], [0]])
-            for values in slices {
-                try check(values.allSatisfy { $0.isFinite && $0 >= 0 && $0 < 0.01 } && values.contains { $0 > 0.001 },
-                          "Mountain sample is missing or overexposed")
-                if let prior = last {
-                    try check(zip(values, prior).allSatisfy { abs($0 - $1) < 0.001 }, "Abrupt mountain light change")
-                }
-            }
-            last = slices.first
-        }
-        print("Verified adjacent mountain lighting samples, layers", count)
     }
 }
 

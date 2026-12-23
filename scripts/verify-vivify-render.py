@@ -4,6 +4,7 @@
 import argparse
 import json
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import tempfile
@@ -12,6 +13,68 @@ ROOT = Path(__file__).resolve().parents[1]
 BS = Path.home() / "Library/Application Support/bsmac"
 BACKEND = BS / "mod-converter"
 RESOURCES = BS / "instances/1.40.8/Beat Saber.app/Contents/Resources"
+
+
+def material_inputs(bundle, destination):
+    """Populate the GPU tests from the saved materials and both Metal parameter tables."""
+    import UnityPy
+    from bsmac.shaders import pblob, ushader
+    from bsmac_converter import legacy
+
+    def linear(channel):
+        return channel / 12.92 if channel <= 0.04045 else ((channel + 0.055) / 1.055) ** 2.4
+
+    env = UnityPy.load(str(bundle))
+    objects = {o.path_id: o for o in env.objects}
+    required = {"Black", "FlowerTiddle", "EndingMountains"}
+    fixtures = {}
+    for obj in objects.values():
+        if obj.type.name != "Material":
+            continue
+        material = obj.read_typetree()
+        name = material["m_Name"]
+        if name not in required:
+            continue
+        shader = objects[material["m_Shader"]["m_PathID"]].read_typetree()
+        form = shader["m_ParsedForm"]
+        types = {x["m_Name"]: x["m_Type"] for x in form["m_PropInfo"]["m_Props"]}
+        props = material["m_SavedProperties"]
+        scalars, colors = dict(props["m_Floats"]), dict(props["m_Colors"])
+        programs = legacy.read_platform(shader, 14)[0]
+        shader_pass = form["m_SubShaders"][0]["m_Passes"][0]
+        names = {i: key for key, i in shader_pass["m_NameIndices"]}
+        for entry in shader_pass["progFragment"]["m_SubPrograms"]:
+            if entry["m_GpuProgramType"] != ushader.METAL_FS:
+                continue
+            index = entry["m_BlobIndex"]
+            sp, _ = legacy.parse_program(programs[index])
+            raw = struct.pack("<i", sp.ver) + ushader.bind_channels(sp.tail)[2]
+            _, size, rows, _ = next(cb for cb in pblob.parse(raw)["cbs"] if cb[0] == "$Globals")
+            cb = next(c for c in entry["m_ConstantBuffers"] if names[c["m_NameIndex"]] == "$Globals")
+            fields = {names[p["m_NameIndex"]]: (p["m_Index"], p["m_Dim"]) for p in cb["m_VectorParams"]}
+            if cb["m_Size"] != size or fields != {r[0]: (r[-1], r[3]) for r in rows}:
+                raise ValueError(f"{name} reflection mismatch")
+            data = [0.0] * (size // 4)
+            occupied = set()
+            for key, (offset, dim) in fields.items():
+                if types[key] in (0, 1):
+                    color = colors[key]
+                    values = [color[k] for k in "rgba"]
+                    if types[key] == 0:
+                        values[:3] = map(linear, values[:3])
+                else:
+                    values = [scalars[key]]
+                start = offset // 4
+                lanes = range(start, start + len(values))
+                if (offset < 0 or offset % 4 or len(values) != dim or lanes.stop > len(data)
+                        or not occupied.isdisjoint(lanes)):
+                    raise ValueError(f"Unsafe material upload {name} {key}")
+                occupied.update(lanes)
+                data[start:lanes.stop] = values
+            fixtures[f"{name}-{index}"] = data
+    if set(fixtures) != {f"{name}-{i}" for name in required for i in (2, 3)}:
+        raise ValueError("Missing or unexpected material test variant")
+    destination.write_text(json.dumps(fixtures, allow_nan=False))
 
 
 def main():
@@ -74,6 +137,7 @@ def main():
         subprocess.run([*tool, "verify-vivify-depth", vivify, str(bundle_crc(depth))], check=True)
         targets = [from_bundles([depth], staging / "depth")]
         targets += [from_bundles([samples[k]], staging / k) for k in required]
+        material_inputs(samples["43a1f"], targets[1].with_name("materials.json"))
         if expanded in samples:
             targets.append(from_bundles([samples[expanded]], staging / expanded))
         else:

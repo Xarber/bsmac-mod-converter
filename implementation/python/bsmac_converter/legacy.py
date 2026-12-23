@@ -7,6 +7,7 @@ from UnityPy.helpers import CompressionHelper
 from bsmac.shaders import ushader, pblob, convert, translate as T, metalgen
 from .msl import repair_unsigned_offsets, repair_rounded_rect
 from . import map_repairs
+from .material_layout import encoded_string, isolate_vectors, material_vectors
 ROOT = Path("cache")
 DEST = ROOT / "Converted"
 
@@ -128,15 +129,6 @@ def build_table(entries):
     assert entries_2018(result) == entries
 
     return result
-
-def encoded_string(name):
-    raw = name.encode()
-
-    return (
-        struct.pack("<I", len(raw))
-        + raw
-        + bytes((-len(raw)) % 4)
-    )
 
 def replace_record(data, name, old, new):
     prefix = encoded_string(name)
@@ -468,6 +460,35 @@ def translate_entry(entry):
         sp, local_keywords, msl, raw
     )
 
+def translate_material(entry, properties):
+    """Finalize material layout after sampler and structured-buffer remapping."""
+    built, mapping, msl = translate_entry(entry)
+    if not properties or "Globals_Type" not in msl:
+        return built, mapping, msl
+    program, local = parse_program(built)
+    source_map, channels, tail = ushader.bind_channels(program.tail)
+    raw = struct.pack("<i", program.ver) + tail
+    updated, layout = isolate_vectors(raw, pblob.parse(raw)["cbs"], properties)
+    if not layout:
+        return built, mapping, msl
+
+    vertex = program.type == ushader.METAL_VS
+    msl = layout.update_source(msl, vertex)
+    convert.check_layout(msl, pblob.parse(updated), vertex)
+    original, _ = parse_program(entry)
+    metal = metalgen.metal_subprogram(original, msl)
+    metal.tail = program.tail[:-len(tail)] + updated[4:]
+    built = metal.build()
+    if local:
+        pos = keyword_end(built, 24)
+        built = built[:pos] + local + built[pos:]
+    check, keywords = parse_program(built)
+    if (keywords != local or check.keywords != program.keywords or check.type != program.type
+            or ushader.bind_channels(check.tail) != (source_map, channels, updated[4:])):
+        raise ValueError("Material relocation changed shader resources or keywords")
+    return built, {**mapping, "layout": layout}, msl
+
+
 def add_programs(d, mappings):
     linked = set()
 
@@ -488,6 +509,8 @@ def add_programs(d, mappings):
 
                     new = copy.deepcopy(entry)
                     new["m_GpuProgramType"] = mapping["type"]
+                    if "layout" in mapping:
+                        mapping["layout"].update_table(new, shader_pass["m_NameIndices"])
 
                     for cb in new["m_ConstantBufferBindings"]:
                         cb["m_Index"] = mapping["cbs"][
@@ -638,8 +661,9 @@ def process(source, *, experimental=False):
         metal_entries = []
         mappings = {}
 
+        properties = material_vectors(d["m_ParsedForm"])
         for index, entry in enumerate(entries):
-            built, mapping, msl = translate_entry(entry)
+            built, mapping, msl = translate_material(entry, properties)
 
             metal_entries.append(built)
             mappings[index] = mapping

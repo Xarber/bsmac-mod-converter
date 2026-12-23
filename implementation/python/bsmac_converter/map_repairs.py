@@ -41,10 +41,7 @@ def _mountains(source):
     source = _one(source, r"rsqrt\((u_xlat\d+\.x)\)", r"rsqrt(max(\1, 1.0e-20f))")
     source = _one(source, r"log2\((u_xlat\d+\.x)\)(?=;\s*\1 = \1 \* FGlobals\._ShadowHarshness;)",
                   r"log2(clamp(\1, 1.0e-20f, 1.0f))")
-    # Keep these low display-space levels dark on the linear HDR target.
-    # Apply the transfer after the authored light and fog, excluding alpha.
-    return _one(source, r"(?=output\.SV_Target0\.w = 0\.0;)",
-                "output.SV_Target0.xyz = pow(max(output.SV_Target0.xyz, 0.0f), float3(2.2f));\n    ")
+    return source
 
 
 def _backdrop(source):

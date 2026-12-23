@@ -269,7 +269,7 @@ def test_guarded_map_programs(monkeypatch):
     assert fixes._veins(curve) == "u_xlat2.x = sqrt(max(u_xlat2.x, 0.0f));"
     shaded = fixes._mountains("rsqrt(u_xlat1.x); log2(u_xlat2.x); u_xlat2.x = u_xlat2.x * FGlobals._ShadowHarshness; "
                               "output.SV_Target0.w = 0.0;")
-    assert "pow(max(output.SV_Target0.xyz, 0.0f)" in shaded and shaded.endswith("output.SV_Target0.w = 0.0;")
+    assert "pow(" not in shaded and shaded.endswith("output.SV_Target0.w = 0.0;")
     assert "rsqrt(max(u_xlat1.x," in shaded and "log2(clamp(u_xlat2.x," in shaded
     edge = ("u_xlati7 = 0 - FGlobals._BlurSteps; FGlobals._BlurSteps + FGlobals._BlurSteps;"
             "float(u_xlatu4); u_xlat2.xyz = u_xlat5.xyz / denom;")
