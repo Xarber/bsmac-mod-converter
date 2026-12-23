@@ -179,3 +179,4 @@ T71 build gate. The shared change, regression fixtures, documentation, Swift typ
 - T74 · Implemented in 6d96c4d. Build, CI and native startup passed. Gameplay grip alignment unverified. User clarified the main menu is the target.
 - T75 · In Progress · Bind FPFC hands to MenuPlayerController while retaining pointer gaze. Check runtime binding on both sides.
 - T75 · Implemented in c29abe5. Camera2 active, both bindings found, hands unclear visually. Verify untracked positions using the native menu anchors in 0.2.3.
+- T75 · Implemented in a5ab41f. Native Camera2 screenshot verified two hands at floor markers, with the displayed menu sabers above them. Tracking mask zero confirmed. Physical reconnect and first-person visual checks remain open. Local build clean, managed checks passed, Python suite 61 passed and 7 skipped.
