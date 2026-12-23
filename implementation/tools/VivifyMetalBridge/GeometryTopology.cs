@@ -46,8 +46,21 @@ namespace Bsmac {
             return indices.Length / 3;
         }
 
-        // Positions of grass roots in barycentric coordinates. Point-output
-        // domains use lattice sites. Triangle-output domains use cell centers.
+        // The point-output hull adds a distance-limited increment to its
+        // base factor. Bake its near-field ceiling once per mesh. Never read
+        // the orphaned uniform left over from the triangle-output shader.
+        internal static float NearStages(float baseline, float maximum) {
+            if (float.IsNaN(baseline) || float.IsInfinity(baseline) ||
+                float.IsNaN(maximum) || float.IsInfinity(maximum))
+                throw new ArgumentOutOfRangeException(nameof(baseline), "Nonfinite hull stages");
+            return Math.Max(1f, Math.Min(32f, baseline + Math.Max(0f, maximum)));
+        }
+
+        // Triangle point domains have concentric rings of n, n-2, ... edge
+        // segments plus a central point when n is even. Each corner belongs
+        // to just one edge. Triangle-output grass still uses cell centers.
+        static int PointCount(int n) =>
+            3 * ((n + 1) / 2) * ((n + 2) / 2) + (n % 2 == 0 ? 1 : 0);
         internal static (float a, float b, float c)[] Roots(int triangles, float uniform, bool points) {
             if (triangles <= 0 || triangles > MaxGrass)
                 throw new ArgumentOutOfRangeException(nameof(triangles), triangles, "Unexpected grass face count");
@@ -55,20 +68,31 @@ namespace Bsmac {
                 throw new ArgumentOutOfRangeException(nameof(uniform), uniform, "Nonfinite tessellation");
             int n = (int)Math.Ceiling(Math.Max(1f, Math.Min(uniform, 32f)));
             int perFace = MaxGrass / triangles;
-            while (n > 1 && (points ? (n + 1) * (n + 2) / 2 : n * n) > perFace) n--;
+            while (n > 1 && (points ? PointCount(n) : n * n) > perFace) n--;
             if (points && perFace < 3) throw new ArgumentOutOfRangeException(nameof(triangles));
-            var sites = new List<(float, float, float)>();
+            var sites = new List<(float, float, float)>(points ? PointCount(n) : n * n);
+            if (points) {
+                for (int edge = n; edge > 0; edge -= 2) {
+                    float inset = (n - edge) / (3f * n);
+                    for (int i = 0; i < edge; ++i) {
+                        float a = inset + (edge - i) / (float)n;
+                        float b = inset + i / (float)n;
+                        sites.Add((a, b, inset));
+                        sites.Add((inset, a, b));
+                        sites.Add((b, inset, a));
+                    }
+                }
+                if (n % 2 == 0) sites.Add((1f / 3f, 1f / 3f, 1f / 3f));
+                return sites.ToArray();
+            }
             void Add(float x, float y) {
                 float b = x / n, c = y / n;
                 sites.Add((1f - b - c, b, c));
             }
-            for (int x = 0; x <= n; ++x) {
-                for (int y = 0; y + x <= n; ++y) {
-                    if (points) Add(x, y);
-                    else {
-                        if (x + y < n) Add(x + 1f / 3f, y + 1f / 3f);
-                        if (x + y + 1 < n) Add(x + 2f / 3f, y + 2f / 3f);
-                    }
+            for (int x = 0; x < n; ++x) {
+                for (int y = 0; y + x < n; ++y) {
+                    Add(x + 1f / 3f, y + 1f / 3f);
+                    if (x + y + 1 < n) Add(x + 2f / 3f, y + 2f / 3f);
                 }
             }
             return sites.ToArray();

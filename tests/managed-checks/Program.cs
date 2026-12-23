@@ -56,7 +56,15 @@ public static class ManagedChecks {
         Check(GeometryTopology.Roots(41088, 5, false).Length == 4, "terrain budget");
         Check(GeometryTopology.Roots(972, 5, false).Length == 25, "canopy density");
         Check(GeometryTopology.Roots(1, 4, false).Length == 16, "triangle domains");
-        Check(GeometryTopology.Roots(1, 4, true).Length == 15, "point domains");
+        var near = GeometryTopology.NearStages(3, 2);
+        var field = GeometryTopology.Roots(2048, near, true);
+        Check(near == 5 && field.Length == 27 && field.Distinct().Count() == 27, "point rings 15 + 9 + 3");
+        Check(field.Count(p => p.a > 0 && p.b > 0 && p.c > 0) == 12, "interior points");
+        Check(GeometryTopology.Roots(1, 4, true).Length == 19, "even point domain includes center");
+        Check(GeometryTopology.NearStages(3, -1) == 3 && GeometryTopology.NearStages(31, 4) == 32 &&
+              GeometryTopology.NearStages(-2, 1) == 1, "bounded stages");
+        Reject(() => GeometryTopology.NearStages(float.NaN, 1));
+        Reject(() => GeometryTopology.NearStages(1, float.PositiveInfinity));
         Reject(() => GeometryTopology.Indices(0, 1));
         Reject(() => GeometryTopology.Indices(7, 3, 5));
         Reject(() => GeometryTopology.Indices(4, 420001));
@@ -108,7 +116,8 @@ public static class ManagedChecks {
             Check(meshes.Count == records, "source geometry count");
             int vertices = 0;
             foreach (var entry in meshes.Values) {
-                vertices += RenderFixtures.Expand(entry, 5);
+                vertices += RenderFixtures.Expand(entry, entry.Kind == "blade7" ? GeometryTopology.NearStages(3, 2) : 5);
+                if (entry.Kind == "blade7") Check(vertices == 2048 * 27 * 7, "near grass density");
                 if (entry.Kind == "quad4") Check(entry.PointCount == 409920, "particle count");
                 if (entry.Kind == "light8" && entry.Name == "Sphere")
                     Check(entry.PartForSlot(1) == 0, "additional material redraws the last submesh");

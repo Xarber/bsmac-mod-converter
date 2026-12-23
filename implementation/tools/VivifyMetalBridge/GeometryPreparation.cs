@@ -97,7 +97,11 @@ namespace Bsmac {
             if (original == null || !inputs.TryGetValue((kind, original.name), out var source))
                 throw new InvalidDataException("Missing verified geometry for this mesh");
             int part = source.PartForSlot(slot);
-            float tessellation = mat.HasProperty("_TessellationUniform") ? mat.GetFloat("_TessellationUniform") : 1f;
+            float tessellation = 1f;
+            if (kind == "blade7" && mat.HasProperty("_BaseStages") && mat.HasProperty("_MaxStages"))
+                tessellation = GeometryTopology.NearStages(mat.GetFloat("_BaseStages"), mat.GetFloat("_MaxStages"));
+            else if (kind == "blade3" && mat.HasProperty("_TessellationUniform"))
+                tessellation = mat.GetFloat("_TessellationUniform");
             var key = (original.GetInstanceID(), slot, kind, tessellation);
             if (!cache.TryGetValue(key, out Mesh mesh)) {
                 if (cache.Count >= 48 || vertices > 3500000) throw new InvalidOperationException("Map geometry budget exceeded");

@@ -150,3 +150,14 @@ Build gate for T60–T62. Independent source work, test preparation, settings re
 Build gate for T63–T65. Independent implementation, documentation, 54 Python tests, isolated storage of the four fused registrations, managed fixtures and initial M4 draws are complete. The remaining steps require compiling the two revised managed assemblies against local 1.40.8 references, checking Mono loading, installing with rollback and verifying the installed worker, signature and GPU paths. No player launch or release.
 
 T63–T65 installation evidence on 2026-12-23. `3b314a7`, `d56d27a` and `e0f0a7c` built and installed with a verified receipt. Strict signature verification, isolated rollback, 13 registered pairs, all 34 M4 draw checks and cold/reuse/rejection checks passed. See the [verification report](reports/VERIFICATION.md#streamed-mesh-crash-and-rendering-follow-up-2026-12-23). Status remains Implemented pending actual gameplay and menu observation. The user requested the session end after these fixes. No automatic launch or follow-up work.
+
+## Playback corrections · 2026-12-23
+
+| ID | Request and dependency in arrival order | State | Evidence and next action |
+| --- | --- | --- | --- |
+| T66 | High. Restore dense Lifelike blades after T65. | Implemented | The near hull factor is five. The local mesh fixture expanded to 387,072 vertices (55,296 strips), up from the logged 43,008 vertices. Check the installed bridge and leave playback to the user. |
+| T67 | High. Correct the white background, missing colors and bright mountains in you after T63. | In Progress | Compare the Hard chart, material parameters, converted Metal and original instructions. Include the flower at 1:25, vines at 1:35, subsequent colored rings and the 2:02 landscape. |
+| T68 | High. Correct moving green triangles obscuring Yoi Okashi after T64. | In Progress | Three meshes prepared successfully. Check the actual grass and tree geometry, transforms, material data, culling and draw path for inconsistent corners. |
+| T69 | Normal. Check the TV energy bar at 0:22 in Through The Screen. Preserve 42-flux and working behavior. | In Progress | Inspect both charts, HUD configuration, camera and material bindings. Keep all unaffected registrations and settings. |
+
+Grouped by shared rendering dependencies. Check UADS-DATA-001/002, SEC-001/002, QA-001/002, DOC-001 and GIT-001/002. Prepare source, fixtures and documentation before building. Keep private captures, geometry, logs, and translated assets outside the repository. Install verified changes with rollback. The user controls launching and requested a stop after corrections and checks. No release.
