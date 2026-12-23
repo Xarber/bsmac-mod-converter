@@ -29,3 +29,5 @@ Version 0.2.1 uses each active saber’s handle transform in gameplay. Replays r
 Version 0.2.2 uses MenuPlayerController.leftController and rightController for FPFC menu hands, including when VR input is disabled. The pointer still controls gaze. Check for both menu bindings in the native log, then compare the hand positions with the menu sabers.
 
 0.2.3 selects each untracked menu controller’s visual anchor until its own pose is valid. Missing controllers use native resting coordinates relative to the tracking origin. The tracking mask reports left as bit 1 and right as bit 2.
+
+0.2.4 supersedes the anchor check. Desktop FPFC reported valid synthetic poses for both hands. Require XR device tracking per hand and otherwise use the game’s resting coordinates (±20 cm sideways, 5 cm above the tracking floor).

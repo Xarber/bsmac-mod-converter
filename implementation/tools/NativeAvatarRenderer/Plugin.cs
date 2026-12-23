@@ -84,16 +84,17 @@ namespace Bsmac.AvatarRendering {
         Vector3 eyes;
         Camera lastVisible;
         int menuState = -1;
-        static Pose MenuGrip(VRController controller, float side, Transform origin, Pose fallback) {
-            if (controller != null) {
-                if (controller.poseValid) return World(controller.transform);
-                // The native menu model can be offset from the untracked controller root.
-                if (controller.viewAnchorTransform != null) return World(controller.viewAnchorTransform);
-                return World(controller.transform);
-            }
-            // Native 1.40.8 resting coordinates in the tracking origin before controllers exist.
-            if (origin == null) return fallback;
-            return new Pose(origin.TransformPoint(new Vector3(side * .2f, .05f, 0)), origin.rotation);
+        static bool Tracked(VRController controller, XRNode node) {
+            if (controller == null || !controller.poseValid) return false;
+            var device = InputDevices.GetDeviceAtXRNode(node);
+            return device.isValid && device.TryGetFeatureValue(CommonUsages.isTracked, out bool tracked) && tracked;
+        }
+        static Pose MenuGrip(VRController controller, bool tracked, float side, Transform origin) {
+            if (tracked) return World(controller.transform);
+            // Deviceless FPFC supplies valid synthetic poses even without hardware.
+            var rest = new Vector3(side * .2f, .05f, 0);
+            return origin == null ? new Pose(rest, Quaternion.identity) :
+                new Pose(origin.TransformPoint(rest), origin.rotation);
         }
         SaberManager sabers;
         MenuPlayerController menu;
@@ -206,9 +207,11 @@ namespace Bsmac.AvatarRendering {
                 var ml = menu.leftController;
                 var mr = menu.rightController;
                 var origin = ml != null ? ml.transform.parent : mr != null ? mr.transform.parent : head.transform.parent;
-                a = MenuGrip(ml, -1, origin, a);
-                b = MenuGrip(mr, 1, origin, b);
-                int state = (ml != null && ml.poseValid ? 1 : 0) | (mr != null && mr.poseValid ? 2 : 0);
+                bool lt = Tracked(ml, XRNode.LeftHand);
+                bool rt = Tracked(mr, XRNode.RightHand);
+                a = MenuGrip(ml, lt, -1, origin);
+                b = MenuGrip(mr, rt, 1, origin);
+                int state = (lt ? 1 : 0) | (rt ? 2 : 0);
                 if (menuState != state) {
                     menuState = state;
                     Plugin.Log.Info($"Menu grip tracking mask {state}, resting pair within floor range: " +
