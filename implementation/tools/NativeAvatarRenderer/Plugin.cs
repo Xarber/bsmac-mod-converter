@@ -105,9 +105,7 @@ namespace Bsmac.AvatarRendering {
         static Pose MenuGrip(VRController controller, bool tracked, float side, Pose torso) {
             if (tracked) return World(controller.transform);
             var offset = new Vector3(side * .285f, -.77f, -.105f);
-            return new Pose(torso.position + torso.rotation * offset,
-                torso.rotation * Quaternion.AngleAxis(-side * 90f, Vector3.up) *
-                Quaternion.AngleAxis(side * 90f, Vector3.forward) * Quaternion.Euler(90f, 0f, 0f));
+            return new Pose(torso.position + torso.rotation * offset, torso.rotation);
         }
         SaberManager sabers;
         MenuPlayerController menu;

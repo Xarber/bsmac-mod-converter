@@ -2,7 +2,7 @@
   "id": "BsmacNativeAvatarRenderer",
   "name": "Native Avatar Renderer",
   "author": "Xarber",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "gameVersion": "1.40.8",
   "description": "Shows your existing built-in Beat Saber avatar in third-person cameras; no replacement models or account required.",
   "dependsOn": {"BeatSaberMarkupLanguage": "^1.12.5", "BSIPA": "^4.2.2", "SiraUtil": "^3.0.5"}

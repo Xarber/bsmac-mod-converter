@@ -36,4 +36,6 @@ Version 0.2.2 uses MenuPlayerController.leftController and rightController for F
 
 0.2.6 shifts the resting hands 15 cm back from the previous pose and rolls each mirrored hand toward the floor. Check fingertip direction and hip alignment from behind.
 
-0.3.0 turns idle palms inward. Mod Settings → Native Avatar Renderer offers Render Avatar plus independent Menu, Gameplay and Replays switches. BSIPA saves each choice immediately. All default on. The master suppresses every scene without changing the others. BeatLeader replay detection takes priority over gameplay. Test the menu switch live and compare a normal song and a replay with opposite settings.
+0.3.0 introduced separate visibility settings. Mod Settings → Native Avatar Renderer offers Render Avatar plus independent Menu, Gameplay and Replays switches. BSIPA saves each choice immediately. All default on. The master suppresses every scene without changing the others. BeatLeader replay detection takes priority over gameplay. Test the menu switch live and compare a normal song and a replay with opposite settings.
+
+0.3.1 removes the mirrored quarter turn around torso forward from the idle grip. The old rotations composed to a signed 90° roll. Both mirrored gloves now inherit torso rotation directly. Check palms toward hips from Camera2 with controllers disconnected, then check tracking on reconnect.
