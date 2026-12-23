@@ -189,3 +189,5 @@ T71 build gate. The shared change, regression fixtures, documentation, Swift typ
 - T79 · Verified · 0.3.1 built cleanly, installed with rollback, FPFC mask 0 and nine renderers confirmed on 1.40.8. User confirmed pose. Physical reconnect untested.
 - T80 · Implemented · MoltenVR -nocamera2 startup guard. Build and verify both modes on 1.40.8.
 - T80 · Verified · Native MoltenVR 1.40.8 launch with fpfc -nocamera2 logged skip and zero Camera2 Harmony entries. Restored fpfc alone and retried launch, Camera2 loaded with Harmony hooks. Disabled Mods.json unchanged. AssemblyTool Release and schema checks passed.
+- T81 · Implemented · Restore BeatLeader camera under -nocamera2 and check built-in spectator avatar. Native checks depend on staged BeatLeader.
+- T81 · Native 1.40.8 playback verified under fpfc -nocamera2. Release tool build, managed checks and schema passed. Static and Flying visibility policy passed. Fullscreen input returned noWindowsAvailable when opening replay settings, so visual third-person verification remains pending.

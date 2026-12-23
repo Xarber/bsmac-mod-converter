@@ -195,6 +195,8 @@ public static class ManagedChecks {
         Check(AvatarPolicy.Select(false, false, true, true, true) == TrackingSource.Controllers, "VR");
         Check(!AvatarPolicy.Show(false, true, "BeatLeader.Replayer.PlayerViewCameraView", 9), "first person");
         Check(AvatarPolicy.Show(false, false, "BeatLeader.Replayer.StaticCameraView", 4), "replay spectator");
+        Check(AvatarPolicy.Show(false, false, "BeatLeader.Replayer.FlyingCameraView", 4), "free replay camera");
+        Check(!AvatarPolicy.Show(false, false, "BeatLeader.Replayer.FlyingCameraView", .1f), "free camera near head");
         Check(AvatarPolicy.Show(true, true, null, 4) && !AvatarPolicy.Show(true, false, null, 4) && !AvatarPolicy.Show(true, true, null, .1f), "Camera2 mask and proximity");
         TestTopology();
         TestGeometryInputs();

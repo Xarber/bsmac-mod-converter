@@ -27,3 +27,7 @@ New installations via `scripts/install-fresh.sh` include the Camera2 resource fi
 In MoltenVR → Games → Native Beat Saber → Options → Other arguments, add `-nocamera2` and save. Remove that exact argument and save to resume normal startup. FPFC is independent. BSIPA still lists Camera2, but the patched plugin skips initialization, startup and shutdown without changing disabled mods or camera profiles. Replacing the DLL with an upstream copy removes this support.
 
 Regression check on 1.40.8 with Camera2 0.6.118 — launch with the flag and check the Camera2 skip message and absence of Camera2 Harmony patches. Relaunch without it and check Camera2 loaded and camera registration. Compare Disabled Mods.json before and after.
+
+BeatLeader 0.9.33 also needs the launch guard. Its Cam2Interop.Init otherwise subscribes to replay startup and clears FPFC camera settings even when Camera2 skips startup. Full staging applies both guards. For existing converted installations, use AssemblyTool beatleader-camera-launch on the converted BeatLeader.dll with a new output path and install through the rollback transaction. A Camera2-only shader repair cannot update BeatLeader. Test the built-in Static and Flying views with Render Avatar and Replays enabled, more than 60 cm from the recorded head. Player view hides the avatar.
+
+In FPFC, use the configured HideCursorHotkey (C by default on the tested profile) to lock or release the cursor. Flying view uses WASD relative to mouse direction. Back away with S to see the avatar.

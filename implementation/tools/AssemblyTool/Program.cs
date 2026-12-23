@@ -15,6 +15,12 @@ foreach (string directory in new[] { Path.Combine(resources, "Plugins"), Path.Co
 using var asm = AssemblyDefinition.ReadAssembly(args[1], new ReaderParameters { InMemory = true, AssemblyResolver = resolver });
 IEnumerable<TypeDefinition> Flatten(IEnumerable<TypeDefinition> types) => types.SelectMany(t => new[] { t }.Concat(Flatten(t.NestedTypes)));
 var types = Flatten(asm.MainModule.Types).ToArray();
+if (args[0] == "beatleader-camera-launch") {
+    if (File.Exists(args[2])) throw new IOException("Expected a new output file");
+    CameraLaunch.GuardBeatLeader(asm);
+    asm.Write(args[2]);
+    return;
+}
 if (args[0] == "camera-launch") {
     CameraLaunch.Apply(asm, args[2]);
     return;
@@ -282,6 +288,7 @@ if (args[0] == "ignorance-native-imports") {
     replayFolder.Previous.Operand = userData;
     replayFolder.Operand = "/BeatLeader/Replays/";
     cacheFolder.Operand = "ReplayerCache/";
+    CameraLaunch.GuardBeatLeader(asm);
 } else if (args[0] == "trace") {
     using var bridge = AssemblyDefinition.ReadAssembly(args[2]);
     var trace = asm.MainModule.ImportReference(bridge.MainModule.Types.Single(t => t.FullName == "Bsmac.NativeDiagnostics").Methods.Single(m => m.Name == "Trace"));
