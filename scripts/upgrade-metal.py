@@ -28,6 +28,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tools", type=Path, help="Local build folder with compile-metal, AssemblyTool and VivifyMetalBridge")
     parser.add_argument("--startup", action="store_true", help="Also stage verified upstream font and diagnostic shader fixes")
+    parser.add_argument("--menu-recovery", action="store_true", help="Stage the local 1.40.8 macOS menu repair")
     parser.add_argument("--cosmetics", type=Path, help="Optional verified MultiplayerCosmetics.dll")
     parser.add_argument("--apply", action="store_true", help="Install after staging and verification")
     args = parser.parse_args()
@@ -92,6 +93,22 @@ def main():
         depth = scratch / "depth.bundle"
         subprocess.run(["dotnet", tool, "resource", vivify, "Vivify.Resources.DepthBlit", depth], check=True)
         subprocess.run(["dotnet", tool, "verify-vivify-depth", vivify, str(bundle_crc(depth))], check=True)
+        if args.menu_recovery:
+            recovery = tools / "BsmacMenuRecovery.dll"
+            if watch(RESOURCES / "Beat Saber_Data/Managed/HMUI.dll") != (
+                    "c5e6de048231519b9ef0767bf351bab20c08690d9c9e113413392016abd3394b"):
+                raise ValueError("Menu recovery requires the inspected 1.40.8 HMUI")
+            subprocess.run(["dotnet", tool, "verify-ipa-plugin", recovery], check=True)
+            plan(recovery, RESOURCES / "Plugins/BsmacMenuRecovery.dll")
+            sdk = RESOURCES / "Plugins/ChatPlexSDK_BS.dll"
+            if watch(sdk) == "a6fe168ae8daabbc57eb8d0a1094d763ba6ccf282fb09317a97b1daae2b931f1":
+                logo, packet = scratch / "logo.webp", scratch / "menu-logo.frames"
+                subprocess.run(["dotnet", tool, "resource", sdk,
+                                "ChatPlexSDK_BS.CP_SDK._Resources.ChatPlexLogoLoading.webp", logo], check=True)
+                subprocess.run([PYTHON, "-I", ROOT / "scripts/stage-menu-icon.py", logo, packet], check=True)
+                plan(packet, RUNTIME / packet.name)
+            else:
+                print("Skipping the icon. ChatPlex 6.4.5 was not detected.")
         if args.startup:
             startup = scratch / "startup"
             subprocess.run([PYTHON, "-I", ROOT / "scripts/stage-startup-shaders.py", RESOURCES,

@@ -1,0 +1,10 @@
+{
+  "id": "BsmacMenuRecovery",
+  "name": "bsmac Menu Recovery",
+  "author": "Xarber",
+  "version": "0.1.0",
+  "gameVersion": "1.40.8",
+  "description": "Recovers the curved menu channel on late canvas attachment and the local ChatPlex loading animation on macOS.",
+  "dependsOn": {"BSIPA": "^4.3.6"},
+  "loadAfter": ["ChatPlexSDK_BS"]
+}
