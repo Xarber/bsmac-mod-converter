@@ -15,6 +15,10 @@ foreach (string directory in new[] { Path.Combine(resources, "Plugins"), Path.Co
 using var asm = AssemblyDefinition.ReadAssembly(args[1], new ReaderParameters { InMemory = true, AssemblyResolver = resolver });
 IEnumerable<TypeDefinition> Flatten(IEnumerable<TypeDefinition> types) => types.SelectMany(t => new[] { t }.Concat(Flatten(t.NestedTypes)));
 var types = Flatten(asm.MainModule.Types).ToArray();
+if (args[0] == "camera-launch") {
+    CameraLaunch.Apply(asm, args[2]);
+    return;
+}
 if (args[0] == "inspect") {
     Console.WriteLine(asm.Name.FullName);
     foreach (var r in asm.MainModule.Resources) Console.WriteLine($"RESOURCE {r.Name}");

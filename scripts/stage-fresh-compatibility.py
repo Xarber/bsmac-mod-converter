@@ -111,7 +111,10 @@ def main():
                 if mod in {"Vivify", "AudioLink"} and original_crc != derivative_crc:
                     assembly = prepared / f"{mod}-{index}-crc.dll"
                     patch("crc", replaced, str(original_crc), str(derivative_crc), assembly)
-            assembly.rename(prepared / f"{mod}.dll")
+            if mod == "Camera2":
+                patch("camera-launch", assembly, prepared / "Camera2.dll")
+            else:
+                assembly.rename(prepared / f"{mod}.dll")
 
         if args.camera2_only:
             relative = "Plugins/Camera2.dll"

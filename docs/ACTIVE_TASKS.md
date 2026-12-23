@@ -187,3 +187,5 @@ T71 build gate. The shared change, regression fixtures, documentation, Swift typ
 - T78 · Implemented 80a046a. Native 1.40.8 registration and four saved defaults confirmed. Camera2 showed downward fingers and the near glove from outside. Build, CI and 16 policy combinations passed. Both palms together, interactive toggling across scenes and physical controllers remain unverified. BSIPA logged repeated config reads and writes at startup, then stopped.
 - T79 · Implemented · Roll idle palms 90° toward hips. Native inspection depends on the renderer build.
 - T79 · Verified · 0.3.1 built cleanly, installed with rollback, FPFC mask 0 and nine renderers confirmed on 1.40.8. User confirmed pose. Physical reconnect untested.
+- T80 · Implemented · MoltenVR -nocamera2 startup guard. Build and verify both modes on 1.40.8.
+- T80 · Verified · Native MoltenVR 1.40.8 launch with fpfc -nocamera2 logged skip and zero Camera2 Harmony entries. Restored fpfc alone and retried launch, Camera2 loaded with Harmony hooks. Disabled Mods.json unchanged. AssemblyTool Release and schema checks passed.

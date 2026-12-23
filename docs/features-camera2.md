@@ -21,3 +21,9 @@ Staging checks the exact original resource SHA-256 and Unity CRC (1881945326), c
 Launch once through MoltenVR and compare the desktop mirror and headset in the menu and a vanilla song. If the whole screen is still magenta, close the game and temporarily move only `Plugins/Camera2.dll` outside the app while preserving its settings, then re-sign the app and compare again. If removing Camera2 makes no difference, restore it and use the new Player.log and which view was affected to investigate the next rendering path.
 
 New installations via `scripts/install-fresh.sh` include the Camera2 resource fix automatically.
+
+## Launch without Camera2
+
+In MoltenVR → Games → Native Beat Saber → Options → Other arguments, add `-nocamera2` and save. Remove that exact argument and save to resume normal startup. FPFC is independent. BSIPA still lists Camera2, but the patched plugin skips initialization, startup and shutdown without changing disabled mods or camera profiles. Replacing the DLL with an upstream copy removes this support.
+
+Regression check on 1.40.8 with Camera2 0.6.118 — launch with the flag and check the Camera2 skip message and absence of Camera2 Harmony patches. Relaunch without it and check Camera2 loaded and camera registration. Compare Disabled Mods.json before and after.
