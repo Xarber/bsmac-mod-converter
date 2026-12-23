@@ -83,7 +83,9 @@ namespace Bsmac.AvatarRendering {
         TrackingSource source;
         Vector3 eyes;
         Camera lastVisible;
+        bool reportedMenu;
         SaberManager sabers;
+        MenuPlayerController menu;
         readonly Grip leftGrip = new Grip(), rightGrip = new Grip();
 
         sealed class Grip {
@@ -146,7 +148,10 @@ namespace Bsmac.AvatarRendering {
             if (Time.unscaledTime >= nextSearch) {
                 nextSearch = Time.unscaledTime + 1f;
                 spectator.Refresh();
-                if (sabers == null && !spectator.Replay) sabers = FindObjectOfType<SaberManager>();
+                if (!spectator.Replay) {
+                    if (sabers == null) sabers = FindObjectOfType<SaberManager>();
+                    if (sabers == null && menu == null) menu = FindObjectOfType<MenuPlayerController>();
+                }
                 head = Camera.main;
                 if (head == null || head.name == "ReplayerViewCamera")
                     head = FindObjectsOfType<Camera>().FirstOrDefault(c => c.isActiveAndEnabled &&
@@ -185,6 +190,17 @@ namespace Bsmac.AvatarRendering {
                 a = new Pose(face.position + body * new Vector3(-.25f, -.58f, .14f), body * Quaternion.Euler(65, 0, 0));
                 b = new Pose(face.position + body * new Vector3(.2f, -.24f, 0) +
                     face.rotation * Vector3.forward * .42f, face.rotation);
+            }
+            if (source == TrackingSource.Pointer && sabers == null && menu != null) {
+                // Menu sabers are mounted on the UI controllers, even with XR input disabled.
+                var ml = menu.leftController;
+                var mr = menu.rightController;
+                if (ml != null) a = World(ml.transform);
+                if (mr != null) b = World(mr.transform);
+                if (!reportedMenu && ml != null && mr != null) {
+                    reportedMenu = true;
+                    Plugin.Log.Info("FPFC hands bound to both native menu controllers.");
+                }
             }
             if (recorded || sabers != null) {
                 a = leftGrip.Follow(l, recorded ? null : sabers.leftSaber, a);

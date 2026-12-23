@@ -176,3 +176,5 @@ T71 build gate. The shared change, regression fixtures, documentation, Swift typ
 - T72 · Implemented in da3805c. Native 1.40.8 confirmed Pointer and Replay on Camera2 with nine renderers. Desktop gameplay showed an offset from the sabers. First-person exclusion tested in policy only. Windows fixture omitted the new source, corrected with T74.
 - T73 · Verified · Backed up and verified installation, enabled only Camera2 and relaunched through MoltenVR.
 - T74 · In Progress · Follow saber handles in gameplay and replays, preserve menu fallback. Verify native build and Camera2.
+- T74 · Implemented in 6d96c4d. Build, CI and native startup passed. Gameplay grip alignment unverified. User clarified the main menu is the target.
+- T75 · In Progress · Bind FPFC hands to MenuPlayerController while retaining pointer gaze. Check runtime binding on both sides.

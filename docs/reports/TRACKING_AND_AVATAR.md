@@ -25,3 +25,5 @@ NativeAvatarRenderer follows BeatLeader’s priority player through the player t
 Camera callbacks restrict this model to Camera2 Positionable views with the avatar layer enabled and BeatLeader static or flying views. A 60 cm head clearance protects close shots. Optional plugin member names target the local 1.40.8 installation. After updates, test a menu pointer sweep, a replay with a player change and a switch between first person and static or flying views. Confirm the face stays out of first person and Camera2 Hidden suppresses the model. Managed checks cover selection and visibility rules only.
 
 Version 0.2.1 uses each active saber’s handle transform in gameplay. Replays resolve the saber under each selected controller to avoid following a different player. Without a saber the hand keeps its controller or desktop estimate. Compare both grips during swings and after switching replay players.
+
+Version 0.2.2 uses MenuPlayerController.leftController and rightController for FPFC menu hands, including when VR input is disabled. The pointer still controls gaze. Check for both menu bindings in the native log, then compare the hand positions with the menu sabers.
