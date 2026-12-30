@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 
@@ -10,6 +11,8 @@ namespace MultiplayerCosmetics {
         internal Behaviour Keyboard;
         internal bool HandlesOwnText;
         UnityEngine.InputSystem.Keyboard windowsKeyboard;
+        FieldInfo textEvent;
+        PropertyInfo modalModel;
 
         void OnEnable() => Visible.Add(this);
         void OnDisable() {
@@ -24,6 +27,43 @@ namespace MultiplayerCosmetics {
             if (windowsKeyboard != null) windowsKeyboard.onTextInput += TextInput;
         }
 
+        // HMUI disconnects the field before the keyboard finishes fading out.
+        // Cache the accessor, never the handler, since focus can move in place.
+        Action<char> TextHandler => textEvent?.GetValue(Keyboard) as Action<char>;
+
+        bool HasTextTarget() {
+            if (Keyboard == null || !Keyboard.isActiveAndEnabled) return false;
+            if (HandlesOwnText) return true; // ChatPlex explicitly enables/disables this bridge on show/close.
+            try {
+                if (textEvent == null && modalModel == null) {
+                    var type = Keyboard.GetType();
+                    modalModel = AccessTools.Property(type, "Keyboard");
+                    if (modalModel == null)
+                        textEvent = AccessTools.Field(type, "textKeyWasPressedEvent") ??
+                                    AccessTools.Field(type, "keyWasPressedEvent");
+                }
+                if (modalModel != null) {
+                    // BSML keeps the text label enabled during dismissal.
+                    return Plugin.Property(Keyboard, "ModalView") is Behaviour view && view != null &&
+                           view.isActiveAndEnabled && Plugin.Property(view, "isShown") is true &&
+                           ModalLabel() != null;
+                }
+                var handler = TextHandler;
+                if (handler == null) return false;
+                return !(handler.Target is Behaviour editor) ||
+                       (editor != null && editor.isActiveAndEnabled && !(Plugin.Property(editor, "interactable") is false));
+            } catch (Exception error) {
+                Plugin.ReportOnce("desktop keyboard focus", error);
+                return false;
+            }
+        }
+
+        Behaviour ModalLabel() {
+            var model = modalModel.GetValue(Keyboard);
+            var label = model == null ? null : Plugin.Property(model, "KeyboardText") as Behaviour;
+            return label != null && label.isActiveAndEnabled ? label : null;
+        }
+
         // Use the same live target for text delivery and hotkey filtering. A mod's
         // Tick can run before our Update, including on the first frame of a modal.
         static DesktopKeyboard Current {
@@ -32,7 +72,7 @@ namespace MultiplayerCosmetics {
                     return null;
                 for (int i = Visible.Count - 1; i >= 0; --i) {
                     var target = Visible[i];
-                    if (target != null && target.Keyboard != null && target.Keyboard.isActiveAndEnabled)
+                    if (target != null && target.HasTextTarget())
                         return target;
                 }
                 return null;
@@ -71,15 +111,13 @@ namespace MultiplayerCosmetics {
         void Receive(string input) {
             if (string.IsNullOrEmpty(input)) return;
             try {
-                var model = Plugin.Property(Keyboard, "Keyboard");
-                if (model != null) {
-                    AppendToModal(model, input);
+                if (modalModel != null) {
+                    var label = ModalLabel();
+                    if (label != null) AppendToModal(label, input);
                     return;
                 }
-                var type = Keyboard.GetType();
-                var typing = (Action<char>)(AccessTools.Field(type, "textKeyWasPressedEvent") ??
-                    AccessTools.Field(type, "keyWasPressedEvent"))?.GetValue(Keyboard);
-                var delete = AccessTools.Field(type, "deleteButtonWasPressedEvent")?.GetValue(Keyboard) as Action;
+                var typing = TextHandler;
+                var delete = AccessTools.Field(Keyboard.GetType(), "deleteButtonWasPressedEvent")?.GetValue(Keyboard) as Action;
                 foreach (char character in input) {
                     if (character == '\b') delete?.Invoke();
                     else if (!char.IsControl(character)) typing?.Invoke(character);
@@ -89,8 +127,7 @@ namespace MultiplayerCosmetics {
                 enabled = false;
             }
         }
-        static void AppendToModal(object keyboard, string input) {
-            if (!(Plugin.Property(keyboard, "KeyboardText") is Behaviour label) || !label.isActiveAndEnabled) return;
+        static void AppendToModal(Behaviour label, string input) {
             var property = AccessTools.Property(label.GetType(), "text");
             var value = (string)property.GetValue(label) ?? "";
             foreach (char character in input) {

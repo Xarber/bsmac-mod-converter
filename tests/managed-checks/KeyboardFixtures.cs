@@ -102,14 +102,82 @@ static class KeyboardFixtures {
     }
     sealed class Modal : Behaviour {
         public Modal Keyboard => this;
-        public Modal KeyboardText => this;
+        public Modal ModalView => this;
+        public bool isShown { get; set; } = true;
+        public Label KeyboardText { get; } = new Label();
+        public string text => KeyboardText.text;
+    }
+    sealed class Label : Behaviour {
         public string text { get; set; } = "";
+    }
+    sealed class Editor : Behaviour {
+        public bool interactable { get; set; } = true;
+        public string Text = "";
+        public void Type(char c) => Text += c;
+    }
+    sealed class LegacyKeyboard : Behaviour {
+        public Action<char> textKeyWasPressedEvent;
+        public Action deleteButtonWasPressedEvent;
     }
     static void Check(bool valid, string message) {
         if (!valid) throw new Exception("Keyboard: " + message);
     }
     static void Send(DesktopKeyboard bridge, string method) =>
         typeof(DesktopKeyboard).GetMethod(method, BindingFlags.NonPublic | BindingFlags.Instance).Invoke(bridge, null);
+
+    static void CheckFieldLifetime() {
+        var keyboard = new Search { keyWasPressedEvent = null };
+        var bridge = new DesktopKeyboard { Keyboard = keyboard };
+        var first = new Editor();
+        var second = new Editor();
+        Send(bridge, "OnEnable");
+        Input.inputString = "R";
+        Check(Input.GetKeyDown(KeyCode.R), "idle keyboard without a field");
+        keyboard.keyWasPressedEvent = first.Type;
+        Check(!Input.GetKeyDown(KeyCode.R), "connected field");
+        Send(bridge, "Update");
+        first.enabled = false;
+        Check(Input.GetKeyDown(KeyCode.G), "inactive field with active keyboard");
+        Send(bridge, "Update");
+        first.enabled = true;
+        first.interactable = false;
+        Check(Input.GetKeyDown(KeyCode.G), "disabled field with active keyboard");
+        Send(bridge, "Update");
+        keyboard.keyWasPressedEvent = second.Type;
+        Input.inputString = "G";
+        Check(!Input.GetKeyDown(KeyCode.G), "field transfer without keyboard recreation");
+        Send(bridge, "Update");
+        keyboard.keyWasPressedEvent = null;
+        CheckShortcutQueries(false);
+        Send(bridge, "Update");
+        Check(first.Text == "R" && second.Text == "G", "text stayed with the active editor");
+        Send(bridge, "OnDisable");
+
+        var legacy = new LegacyKeyboard { textKeyWasPressedEvent = second.Type,
+            deleteButtonWasPressedEvent = () => second.Text = "" };
+        var oldBridge = new DesktopKeyboard { Keyboard = legacy };
+        Send(oldBridge, "OnEnable");
+        Check(!Input.GetKeyDown(KeyCode.G), "standalone text entry");
+        Input.inputString = "\bP";
+        Send(oldBridge, "Update");
+        Check(second.Text == "P", "standalone editing");
+        Send(oldBridge, "OnDisable");
+
+        var modal = new Modal { isShown = false };
+        var overlay = new DesktopKeyboard { Keyboard = modal };
+        Send(overlay, "OnEnable");
+        Check(Input.GetKeyDown(KeyCode.R), "modal created before show");
+        modal.isShown = true;
+        Check(!Input.GetKeyDown(KeyCode.R), "modal shown");
+        modal.KeyboardText.enabled = false;
+        Check(Input.GetKeyDown(KeyCode.R), "inactive modal label");
+        modal.KeyboardText.enabled = true;
+        modal.isShown = false;
+        Check(Input.GetKeyDown(KeyCode.G), "modal hiding before disable");
+        Send(overlay, "Update");
+        Check(modal.text == "", "hidden modal ignored text");
+        Send(overlay, "OnDisable");
+    }
 
     static void CheckShortcutQueries(bool typing) {
         // Exercise the entire numeric range, including unassigned values. A remap
@@ -145,6 +213,7 @@ static class KeyboardFixtures {
         plugin.Start();
         Check(Plugin.InstallForTest() == 9, "both legacy overloads and all button queries");
         CheckShortcutQueries(false);
+        CheckFieldLifetime();
         var search = new Search();
         var bridge = new DesktopKeyboard { Keyboard = search };
         Send(bridge, "OnEnable");
