@@ -15,6 +15,8 @@ Leave **Mod Settings → Multiplayer Cosmetics → Physical keyboard** on to typ
 
 `KeyboardShortcuts.cs` filters the managed Unity keyboard queries used by the installed shortcut handlers. It covers press, hold and release by key code or name, and the Input System button flags on keyboard devices. It preserves mouse, joystick and VR buttons, the original text stream and Backspace. On Windows the bridge detects the Backspace transition from the raw current and previous button values. The guard keeps no history of typed keys and never changes other mods' bindings. A plug-in reading raw device events or implementing its own native input outside these queries can still observe input. System shortcuts are outside its scope.
 
+See the [shortcut test report](reports/DESKTOP_KEYBOARD_SHORTCUTS.md) for checked bindings, the Mac installation receipt and live verification steps.
+
 ## Installation and verification
 
 With Beat Saber closed, run `bash scripts/install-multiplayer-cosmetics.sh`. Use `--stage` to build and generate the install plan without modifying the game. The installer signs the app and prints a rollback receipt. See [BeatTogether rollback](features-beattogether.md) for rollback and re-signing.

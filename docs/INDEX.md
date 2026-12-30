@@ -15,6 +15,7 @@ The project extends a separately installed MoltenVR translator to handle legacy 
 - [Camera2 full-screen magenta recovery](features-camera2.md)
 - [BeatTogether on Apple Silicon](features-beattogether.md)
 - [Multiplayer cosmetics and desktop keyboard](features-multiplayer-cosmetics.md)
+- [Desktop keyboard shortcut checks and rollback](reports/DESKTOP_KEYBOARD_SHORTCUTS.md)
 - [BeatLeader replays](features-beatleader-replays.md)
 - [Testing and evidence](TESTING.md)
 - [Security and licensing](SECURITY.md)

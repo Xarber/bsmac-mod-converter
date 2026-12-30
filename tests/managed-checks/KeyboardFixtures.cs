@@ -15,7 +15,10 @@ namespace HarmonyLib {
 }
 
 namespace UnityEngine {
-    public enum KeyCode { None, Tab = 9, G = 103, P = 112, R = 114, F4 = 285, Mouse0 = 323, JoystickButton0 = 330 }
+    public enum KeyCode {
+        None, Tab = 9, G = 103, P = 112, R = 114, F4 = 285,
+        Mouse0 = 323, JoystickButton0 = 330, Joystick8Button19 = 509
+    }
     public enum RuntimePlatform { OSXPlayer, WindowsPlayer }
     public class Behaviour {
         public bool enabled = true;
@@ -108,21 +111,46 @@ static class KeyboardFixtures {
     static void Send(DesktopKeyboard bridge, string method) =>
         typeof(DesktopKeyboard).GetMethod(method, BindingFlags.NonPublic | BindingFlags.Instance).Invoke(bridge, null);
 
+    static void CheckShortcutQueries(bool typing) {
+        // Exercise the entire numeric range, including unassigned values. A remap
+        // from a letter to a modifier, function key or number must stay protected.
+        for (int code = 0; code <= (int)KeyCode.Joystick8Button19; ++code) {
+            var key = (KeyCode)code;
+            bool expected = key != KeyCode.None && (!typing || key >= KeyCode.Mouse0);
+            Check(Input.GetKeyDown(key) == expected && Input.GetKey(key) == expected &&
+                  Input.GetKeyUp(key) == expected, "key state for code " + code);
+        }
+        foreach (string key in new[] { "left ctrl", "left shift", "f1", "f2", "f4", "escape",
+                                       "space", "left", "right", "[1]", "0", "w", "x", "h", "c" })
+            Check(Input.GetKeyDown(key) == !typing && Input.GetKey(key) == !typing &&
+                  Input.GetKeyUp(key) == !typing, "named key " + key);
+        foreach (string key in new[] { "Mouse 1", "mouse 6", "joystick button 3", "Joystick 2 Button 0" })
+            Check(Input.GetKeyDown(key) && Input.GetKey(key) && Input.GetKeyUp(key), "pointer or joystick " + key);
+
+        foreach (var device in new InputDevice[] { new Keyboard(), new InputDevice() }) {
+            bool expected = !typing || !(device is Keyboard);
+            var button = new ButtonControl(device) { Value = 1 };
+            Check(button.isPressed == expected && button.wasPressedThisFrame == expected &&
+                  !button.wasReleasedThisFrame, "device press");
+            button.Previous = 1;
+            Check(button.isPressed == expected && !button.wasPressedThisFrame, "device hold");
+            button.Value = 0;
+            Check(!button.isPressed && !button.wasPressedThisFrame &&
+                  button.wasReleasedThisFrame == expected, "device release");
+        }
+    }
+
     internal static void Test() {
         var plugin = new Plugin();
         plugin.Start();
         Check(Plugin.InstallForTest() == 9, "both legacy overloads and all button queries");
-        Check(Input.GetKeyDown(KeyCode.R) && Input.GetKeyDown(KeyCode.G), "closed shortcuts");
+        CheckShortcutQueries(false);
         var search = new Search();
         var bridge = new DesktopKeyboard { Keyboard = search };
         Send(bridge, "OnEnable");
         Input.inputString = "RPG";
         // Shortcut polling may precede this component's Update.
-        Check(!Input.GetKeyDown(KeyCode.R) && !Input.GetKeyDown(KeyCode.G) &&
-              !Input.GetKey(KeyCode.P) && !Input.GetKeyUp(KeyCode.F4), "key codes");
-        Check(!Input.GetKeyDown("r") && !Input.GetKey("left shift") && !Input.GetKeyUp("space"), "key names");
-        Check(Input.GetKey(KeyCode.Mouse0) && Input.GetKeyUp(KeyCode.JoystickButton0) &&
-              Input.GetKey("Mouse 1") && Input.GetKeyDown("joystick 2 button 0"), "pointer and joystick");
+        CheckShortcutQueries(true);
         Send(bridge, "Update");
         Check(search.Text == "RPG", "typed RPG exactly once");
         Input.inputString = "\bG\r";
@@ -168,6 +196,7 @@ static class KeyboardFixtures {
         Check(!backspace.wasReleasedThisFrame, "keyboard release is masked");
         Send(bridge, "OnDisable");
         keyboard.Type('X');
+        CheckShortcutQueries(false);
         Check(Input.GetKeyDown(KeyCode.R) && Input.GetKeyDown(KeyCode.G) && backspace.wasReleasedThisFrame &&
               search.Text == "RPG", "closed shortcuts and detached listener");
         Send(bridge, "OnEnable");
