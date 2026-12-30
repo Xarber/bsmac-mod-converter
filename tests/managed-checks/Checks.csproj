@@ -8,6 +8,8 @@
     <Compile Include="../../implementation/tools/NativeAvatarRenderer/AvatarPolicy.cs"/>
     <Compile Include="../../implementation/tools/MultiplayerCosmetics/Preferences.cs"/>
     <Compile Include="../../implementation/tools/MultiplayerCosmetics/Settings.cs"/>
+    <Compile Include="../../implementation/tools/MultiplayerCosmetics/DesktopKeyboard.cs"/>
+    <Compile Include="../../implementation/tools/MultiplayerCosmetics/KeyboardShortcuts.cs"/>
     <Compile Include="../../implementation/tools/VivifyMetalBridge/GeometryTopology.cs"/>
     <Compile Include="../../implementation/tools/VivifyMetalBridge/GeometryInputs.cs"/>
     <Compile Include="../../implementation/tools/VivifyMetalBridge/GeometryExpansion.cs"/>

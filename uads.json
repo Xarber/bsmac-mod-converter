@@ -28,6 +28,7 @@
     "metalPipelineValidation": "implemented",
     "desktopGraphicsPreset": "opt-in",
     "remoteCosmeticSwitches": "implemented-runtime-pending",
+    "desktopKeyboardShortcutSuppression": "implemented-in-game-verification-pending",
     "metalConversionPlatform": "macos-arm64"
   },
   "distribution": {

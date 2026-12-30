@@ -202,6 +202,7 @@ public static class ManagedChecks {
         TestGeometryInputs();
         RenderFixtures.TestMenuRecovery();
         await TestMenu();
+        KeyboardFixtures.Test();
         Console.WriteLine("Passed topology, menu lifecycle, active refresh routing and 64 switch combinations.");
     }
 }

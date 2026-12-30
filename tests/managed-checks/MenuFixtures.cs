@@ -74,13 +74,16 @@ namespace MultiplayerCosmetics {
     public sealed partial class Plugin {
         static class Harmony { public static void UnpatchSelf() {} }
         static readonly TestLog log = new();
-        sealed class TestLog { public void Info(string text) {} }
-        static readonly HashSet<string> Patched = new();
+        sealed class TestLog {
+            public void Info(string text) {}
+            public void Warn(string text) => throw new Exception(text);
+        }
+        static readonly HashSet<System.Reflection.MethodInfo> Patched = new();
         static readonly object[] localSabers = new object[2], localContainers = new object[2];
         static object noteLoader = new();
-        static bool Running { get; set; }
+        internal static bool Running { get; private set; }
         public static Exception Failure;
-        static void ReportOnce(string source, Exception error) => Failure = error;
+        internal static void ReportOnce(string source, Exception error) => Failure = error;
         public void Start() {
             if (noteLoader == null) noteLoader = new();
             Running = true;

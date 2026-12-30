@@ -7,7 +7,8 @@ using UnityEngine;
 namespace MultiplayerCosmetics {
     public sealed class DesktopKeyboard : MonoBehaviour {
         static readonly List<DesktopKeyboard> Visible = new List<DesktopKeyboard>();
-        internal Component Keyboard;
+        internal Behaviour Keyboard;
+        internal bool HandlesOwnText;
         UnityEngine.InputSystem.Keyboard windowsKeyboard;
 
         void OnEnable() => Visible.Add(this);
@@ -23,8 +24,23 @@ namespace MultiplayerCosmetics {
             if (windowsKeyboard != null) windowsKeyboard.onTextInput += TextInput;
         }
 
-        bool IsTarget => Plugin.Running && Plugin.Options.DesktopTyping && Keyboard != null && Application.isFocused &&
-            Visible.Count > 0 && Visible[Visible.Count - 1] == this;
+        // Use the same live target for text delivery and hotkey filtering. A mod's
+        // Tick can run before our Update, including on the first frame of a modal.
+        static DesktopKeyboard Current {
+            get {
+                if (Visible.Count == 0 || !Plugin.Running || !Plugin.Options.DesktopTyping || !Application.isFocused)
+                    return null;
+                for (int i = Visible.Count - 1; i >= 0; --i) {
+                    var target = Visible[i];
+                    if (target != null && target.Keyboard != null && target.Keyboard.isActiveAndEnabled)
+                        return target;
+                }
+                return null;
+            }
+        }
+
+        internal static bool CapturesInput => Current != null;
+        bool IsTarget => !HandlesOwnText && ReferenceEquals(Current, this);
 
         void TextInput(char character) {
             if (IsTarget && !char.IsControl(character)) Receive(character.ToString());
@@ -35,7 +51,11 @@ namespace MultiplayerCosmetics {
             if (Application.platform == RuntimePlatform.WindowsPlayer) {
                 BindWindowsKeyboard(IsTarget ? UnityEngine.InputSystem.Keyboard.current : null);
                 if (windowsKeyboard != null) {
-                    if (windowsKeyboard.backspaceKey.wasPressedThisFrame) Receive("\b");
+                    // The shortcut guard masks the public button flags. Read the
+                    // physical transition directly for this one editing action.
+                    var key = windowsKeyboard.backspaceKey;
+                    if (key.device.wasUpdatedThisFrame && key.IsValueConsideredPressed(key.ReadValue()) &&
+                        !key.IsValueConsideredPressed(key.ReadValueFromPreviousFrame())) Receive("\b");
                     return;
                 }
             }

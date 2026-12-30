@@ -7,6 +7,16 @@ Multiplayer Cosmetics targets the PC build of Beat Saber 1.40.8 on Windows and i
 - Remote walls use the selected CustomWalls material, optional overlay and optional replacement mesh. The original wall is restored when its gameplay object returns to the pool. Custom wall shaders may differ from stock clipping and effects.
 - While the game window has desktop focus and its keyboard is open, normal characters and Backspace go to the most recently enabled supported keyboard. Use the existing VR buttons to submit or cancel. Built-in keyboards and BSML modal keyboards have separate input adapters. No OS-wide keyboard access is used.
 
+## Physical keyboard and shortcuts (0.3.2)
+
+Leave **Mod Settings → Multiplayer Cosmetics → Physical keyboard** on to type in search. The setting is independent of the remote cosmetics switches. With a supported in-game keyboard open, typing `RPG` should enter all three letters without reloading songs or switching FPFC. Close the keyboard to use shortcuts again. When two keyboards overlap, the most recently opened active keyboard owns input until it closes. Losing window focus, disabling physical typing or disabling the plug-in releases the guard.
+
+`DesktopKeyboard.Current` selects the same live target for shortcut checks and text delivery, including checks before the first frame update. The two built-in keyboard types and BSML use the existing text adapters. ChatPlex keeps its own text handler. Its show and close events only tell the bridge when to suppress shortcuts.
+
+`KeyboardShortcuts.cs` filters the managed Unity keyboard queries used by the installed shortcut handlers. It covers press, hold and release by key code or name, and the Input System button flags on keyboard devices. It preserves mouse, joystick and VR buttons, the original text stream and Backspace. On Windows the bridge detects the Backspace transition from the raw current and previous button values. The guard keeps no history of typed keys and never changes other mods' bindings. A plug-in reading raw device events or implementing its own native input outside these queries can still observe input. System shortcuts are outside its scope.
+
+## Installation and verification
+
 With Beat Saber closed, run `bash scripts/install-multiplayer-cosmetics.sh`. Use `--stage` to build and generate the install plan without modifying the game. The installer signs the app and prints a rollback receipt. See [BeatTogether rollback](features-beattogether.md) for rollback and re-signing.
 
 The plugin compiled against the installed 1.40.8 assemblies. Multiplayer appearance, keyboard focus, and behavior during pooling and scene changes still need an in-game check. Verify with a remote player and a map with walls and both arrow and dot blocks. For keyboard input, pick an in-game search field, focus the game window on the Mac, type a few characters, press Backspace, and submit with the in-game keyboard.

@@ -39,6 +39,12 @@ namespace MultiplayerCosmetics {
             Patch("UIKeyboard", "Awake", nameof(KeyboardReady));
             Patch("HMUI.UIKeyboard", "Awake", nameof(KeyboardReady));
             Patch("BeatSaberMarkupLanguage.Components.ModalKeyboard", "OnEnable", nameof(KeyboardReady));
+            const string chatKeyboard = "CP_SDK.UI.Modals.Keyboard";
+            if (AccessTools.TypeByName(chatKeyboard) != null) {
+                Patch(chatKeyboard, "OnShow", nameof(ChatKeyboardShown));
+                Patch(chatKeyboard, "OnClose", nameof(ChatKeyboardClosed));
+            }
+            InstallShortcutGuards();
             log.Info("Multiplayer Cosmetics startup completed.");
         }
 
@@ -51,11 +57,15 @@ namespace MultiplayerCosmetics {
                     log.Warn("Optional integration unavailable: " + typeName + "." + methodName);
                     return;
                 }
-                if (Patched.Contains(method)) return;
-                Harmony.Patch(method, postfix: new HarmonyMethod(typeof(Plugin), hook));
-                Patched.Add(method);
+                PatchPostfix(method, hook);
             }
             catch (Exception e) { log.Warn("Could not attach " + hook + ": " + e.Message); }
+        }
+
+        static void PatchPostfix(MethodInfo method, string hook) {
+            if (Patched.Contains(method)) return;
+            Harmony.Patch(method, postfix: new HarmonyMethod(typeof(Plugin), hook));
+            Patched.Add(method);
         }
 
         internal static object Property(object value, string name) =>
@@ -168,9 +178,24 @@ namespace MultiplayerCosmetics {
             } catch (Exception e) { ReportOnce("saber", e); }
         }
 
-        static void KeyboardReady(Component __instance) {
-            if (__instance.GetComponent<DesktopKeyboard>() == null)
-                __instance.gameObject.AddComponent<DesktopKeyboard>().Keyboard = __instance;
+        static DesktopKeyboard BindKeyboard(Behaviour keyboard) {
+            var bridge = keyboard.GetComponent<DesktopKeyboard>() ?? keyboard.gameObject.AddComponent<DesktopKeyboard>();
+            bridge.Keyboard = keyboard;
+            return bridge;
+        }
+
+        static void KeyboardReady(Behaviour __instance) => BindKeyboard(__instance);
+
+        // ChatPlex handles text via OnGUI. It only needs ownership of shortcuts.
+        static void ChatKeyboardShown(Behaviour __instance) {
+            var bridge = BindKeyboard(__instance);
+            bridge.HandlesOwnText = true;
+            bridge.enabled = true;
+        }
+
+        static void ChatKeyboardClosed(Behaviour __instance) {
+            var bridge = __instance.GetComponent<DesktopKeyboard>();
+            if (bridge != null) bridge.enabled = false;
         }
 
         static readonly System.Collections.Generic.HashSet<string> Reported = new System.Collections.Generic.HashSet<string>();

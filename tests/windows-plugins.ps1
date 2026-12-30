@@ -6,6 +6,8 @@ $checks = @(
     'implementation/tools/NativeAvatarRenderer/AvatarPolicy.cs',
     'implementation/tools/MultiplayerCosmetics/Settings.cs',
     'implementation/tools/MultiplayerCosmetics/Preferences.cs',
+    'implementation/tools/MultiplayerCosmetics/DesktopKeyboard.cs',
+    'implementation/tools/MultiplayerCosmetics/KeyboardShortcuts.cs',
     'implementation/tools/VivifyMetalBridge/GeometryTopology.cs',
     'implementation/tools/VivifyMetalBridge/GeometryInputs.cs',
     'implementation/tools/VivifyMetalBridge/GeometryExpansion.cs',
@@ -13,6 +15,7 @@ $checks = @(
     'implementation/tools/BsmacMenuRecovery/MenuIcon.cs',
     'tests/managed-checks/RenderFixtures.cs',
     'tests/managed-checks/MenuFixtures.cs',
+    'tests/managed-checks/KeyboardFixtures.cs',
     'tests/managed-checks/Program.cs'
 ) | ForEach-Object { Join-Path $root $_ }
 Add-Type -Path $checks
