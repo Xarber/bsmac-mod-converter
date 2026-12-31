@@ -51,7 +51,9 @@ The inventory also includes the local Qosmetics, Vivify, and native diagnostics 
 
 Build `AssemblyTool` with the installed .NET SDK. For managed bridges, pass the local Resources path as `GameResources`, or its `Beat Saber_Data/Managed` child as `UnityManaged`, as declared by the project. Build and stage into separate files before installation. Patch operations reject unexpected assembly or method shapes.
 
-- **Custom songs and gameplay:** use `file-uri` with LocalMediaBridge on BGLib.UnityExtension and `compat` with NativeDiagnostics on NoodleExtensions and Chroma.
+- **Search:** the managed staging script adds the [Vivify requirement](reports/BETTER_SONG_SEARCH_VIVIFY.md) when upstream BetterSongSearch 0.8.1 is present.
+- **Desktop input and multiplayer:** see [Physical Keyboard](features-physical-keyboard.md) and [Multiplayer Cosmetics](features-multiplayer-cosmetics.md) for the separate installers and combined upgrade.
+- **Custom songs and gameplay:** use `file-uri` with LocalMediaBridge on BGLib.UnityExtension and `compat` with NativeDiagnostics on NoodleExtensions and Chroma. For NoodleExtensions 1.7.18 this includes [Static note timing](reports/NOODLE_JUMP_TIMING.md). Use a clean input for first installation and run the local timing check on the staged output.
 - **Vivify:** use `crc` for the independently validated DepthBlit CRC alongside its converted resource, `bridge` to add the checked redirect, then `vivify-auto` against the redirected output. See [automatic preparation](features-automatic-vivify.md).
 - **Equipment:** use `equipment-auto` on the three supported mod assemblies and install VivifyMetalBridge. See [equipment](features-automatic-equipment.md) and [Qosmetics](features-qosmetics.md). For CustomNotes, also run `qosmetics-notes INPUT QOSMETICS_BRIDGE OUTPUT` and install QosmeticsBridge in Libs.
 - **Replay:** run `beatleader-replay-paths` on BeatLeader 0.9.33 and enable its existing replay-caching setting.

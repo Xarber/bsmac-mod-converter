@@ -4,7 +4,7 @@ All four first-party BSIPA plug-ins target the same managed PC game assemblies o
 
 ## Install from the PC kit or the testing checkout
 
-Close the game. Install the matching BSIPA 4.3.6 first. Multiplayer Cosmetics and Player Backup need BeatSaberMarkupLanguage 1.12.5. Native Avatar Renderer needs SiraUtil 3.2.1. For a prepared kit, extract the ZIP first. For a source checkout, use the .NET 11 SDK and a local 1.40.8 installation. Only Player Backup needs Python 3.12, available on PATH or via the Windows Python launcher. The kit includes a standard-library backup worker. It needs no shader dependencies or pip downloads.
+Close the game. Install the matching BSIPA 4.3.6 first. Physical Keyboard, Multiplayer Cosmetics and Player Backup need BeatSaberMarkupLanguage 1.12.5. Native Avatar Renderer needs SiraUtil 3.2.1. For a prepared kit, extract the ZIP first. For a source checkout, use the .NET 11 SDK and a local 1.40.8 installation. Only Player Backup needs Python 3.12, available on PATH or via the Windows Python launcher. The kit includes a standard-library backup worker. It needs no shader dependencies or pip downloads.
 
 Run in PowerShell from the extracted kit or checkout, substituting the folder containing Beat Saber.exe.
 

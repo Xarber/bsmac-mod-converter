@@ -25,6 +25,18 @@ Vivify runs inside Unity on the Mac. The [BeatLeader replayer](https://github.co
 | 43a5d · Through The Screen | AreaLit/LightMesh and AshleyScarlet/ParticleScreen/Visualizer |
 | 43a1f · you · Hard Standard | Check the flower and light trails at 1:25, backlit lines at 1:35, colored rings after beat 112.5 and dark mountains at 2:02. Check end strip stability, DropWisp depth occlusion and DropEffects blur. Compare around beat 112.5 against the [same preview](https://replayer.beatleader.com/?id=43a1f&difficulty=Hard&mode=Standard). |
 
+## Checking unequal shader variant tables
+
+`metal_validation.py` links the programs referenced by each serialized pass. It compares only keywords common to the vertex and fragment stages, keeping global, local and unified keyword indices separate. Every vertex variant needs an exact fragment match. A match always takes precedence over alternatives.
+
+A fragment can combine two options that the same pass exposes separately on the vertex side. For example, a pass might have vertex keys `base`, `base+A`, `base+B` and an additional fragment key `base+A+B`. For that extra key the validator requires all of the following.
+
+1. The pass retains its Direct3D entries. The ordered keyword sets, hardware tiers and group membership of both stages agree with Metal. Legacy tables must also keep the original blob indices. Modern tables intern their blobs separately and the modern adapter checks the resulting program and parameter bytes.
+2. There are exactly two maximal vertex subsets of the extra key. Their union explains every shared keyword, and their intersection exists as an exact base. Other shared switches stay in both subsets.
+3. Every additional fragment program links with **both** sets of vertex programs on the GPU. An absent, corrupt or incompatible program fails validation. Identical pairs of source texts only need one GPU link.
+
+This only changes the validation manifest. The serialized variants and Unity's runtime selection remain unchanged. No map identity, shader name, keyword spelling or asset hash selects this behavior. See the [regression and local conversion results](reports/VIVIFY_VARIANT_PAIRING.md).
+
 ## Existing MoltenVR install
 
 Start with an already patched Vivify 1.0.5 and working automatic worker. For a fresh install use the [replication guide](REPLICATE_INSTALLATION.md). Close Beat Saber first. Use the existing .NET 11, Swift compiler and Python 3.12 environment. Work from the repository root.

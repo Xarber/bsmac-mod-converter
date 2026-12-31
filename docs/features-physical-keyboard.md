@@ -14,7 +14,7 @@ BSML requires a shown modal and active text label. Dismissing the modal or detac
 
 `KeyboardShortcuts.cs` filters the managed Unity keyboard queries used by the installed shortcut handlers. It covers press, hold and release by key code or name, and the Input System button flags on keyboard devices. It preserves mouse, joystick and VR buttons, the original text stream and Backspace. On Windows the bridge detects the Backspace transition from the raw current and previous button values. The guard keeps no history of typed keys and never changes other mods' bindings. A plug-in reading raw device events or implementing its own native input outside these queries can still observe input. System shortcuts are outside its scope.
 
-See the [previous combined plug-in test report](reports/DESKTOP_KEYBOARD_SHORTCUTS.md) for checked bindings, the Mac installation receipt and live verification steps.
+See the [standalone update report](reports/DESKTOP_MOD_UPDATE.md) for the current Mac installation receipt and checks. The [previous combined plug-in report](reports/DESKTOP_KEYBOARD_SHORTCUTS.md) covers the original shortcut conflict.
 
 ## Installation and migration
 
