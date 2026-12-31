@@ -309,6 +309,9 @@ if (args[0] == "ignorance-native-imports") {
         il.InsertBefore(first, il.Create(OpCodes.Call, trace));
         il.InsertBefore(first, il.Create(OpCodes.Starg, parameter));
     }
+} else if (args[0] == "bss-vivify") {
+    if (args.Length != 3) throw new ArgumentException("bss-vivify input output");
+    VivifyFilter.Apply(asm);
 } else if (args[0] == "compat") {
     using var helper = AssemblyDefinition.ReadAssembly(args[2]);
     var api = helper.MainModule.Types.Single(t => t.FullName == "Bsmac.NativeCompatibility");

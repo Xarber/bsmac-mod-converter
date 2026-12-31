@@ -21,6 +21,9 @@ patch file-uri "$resources/Beat Saber_Data/Managed/BGLib.UnityExtension.dll" "$b
 for mod in NoodleExtensions Chroma; do
     patch compat "$resources/Plugins/$mod.dll" "$bridges/NativeDiagnostics.dll" "$stage/Plugins/$mod.dll"
 done
+if [[ -f "$resources/Plugins/BetterSongSearch.dll" ]]; then
+    patch bss-vivify "$resources/Plugins/BetterSongSearch.dll" "$stage/Plugins/BetterSongSearch.dll"
+fi
 patch bridge "$prepared/Vivify.dll" "$bridges/VivifyMetalBridge.dll" "$stage/Vivify-redirected.dll"
 patch vivify-auto "$stage/Vivify-redirected.dll" "$bridges/VivifyMetalBridge.dll" "$stage/Plugins/Vivify.dll"
 patch equipment-auto "$resources/Plugins/CustomNotes.dll" "$bridges/VivifyMetalBridge.dll" "$stage/CustomNotes-loose.dll"
