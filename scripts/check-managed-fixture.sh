@@ -3,7 +3,7 @@
 # Run only against trusted local installations and staged plug-ins.
 set -euo pipefail
 if [[ $# != 3 ]]; then
-    echo "Usage: $0 jump|requirements|keyboard 'Beat Saber.app' path/to/plugin.dll" >&2
+    echo "Usage: $0 jump|requirements|keyboard|settings 'Beat Saber.app' path/to/plugin.dll" >&2
     exit 2
 fi
 test_case=$1
@@ -25,6 +25,10 @@ case "$test_case" in
         export KEYBOARD_TEST_ASSEMBLY="$plugin"
         refs=Newtonsoft.Json.dll
         test_source=managed-keyboard/Migration.cs ;;
+    settings)
+        export SETTINGS_TEST_ASSEMBLY="$plugin"
+        refs=BSML.dll,Zenject.dll,System.Xml.dll,System.Xml.Linq.dll,UnityEngine.CoreModule.dll
+        test_source=managed-settings/Apply.cs ;;
     *) echo "Unknown test case: $test_case" >&2; exit 2 ;;
 esac
 managed="$resources/Beat Saber_Data/Managed"
@@ -40,4 +44,8 @@ dotnet "$sdk_dir/$sdk/Roslyn/bincore/csc.dll" -nologo -noconfig -nostdlib -targe
     -lib:"$managed" -lib:"$plugins" -lib:"$libs" \
     -r:mscorlib.dll,System.dll,System.Core.dll,netstandard.dll,"$refs" "$root/tests/$test_source"
 search="$managed:$plugins:$libs"
+if [[ $test_case == settings ]]; then
+    export HOME="$(pwd -P)/profile"
+    mkdir -p "$HOME"
+fi
 ./host "$app/Frameworks/libmonobdwgc-2.0.dylib" "$search" "$work/checks.exe" "$search"

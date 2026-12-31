@@ -16,6 +16,9 @@ using UnityEngine.SceneManagement;
 
 namespace PlayerBackup {
     [Plugin(RuntimeOptions.SingleStartInit)]
+    // Keep private storage out of BSML's lookup. An implicit int field named
+    // frequency would shadow the dropdown's explicit string property on OK.
+    [HostOptions(fieldAccessOption: FieldAccessOption.OptIn)]
     public sealed partial class Plugin : INotifyPropertyChanged {
         readonly IPA.Logging.Logger log;
         string[] restoreCategories;

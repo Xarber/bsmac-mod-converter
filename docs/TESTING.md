@@ -1,5 +1,7 @@
 # Testing
 
+For [Player Backup and Mod Settings OK](reports/MOD_SETTINGS_OK.md), run `scripts/check-managed-fixture.sh settings "/path/to/Beat Saber.app" "/staged/PlayerBackup.dll"` on macOS with trusted local 1.40.8 assemblies. The test verifies the temporary schedule path before using settings setters. It exercises BSML bindings and apply events without launching the game, signing in or starting a backup. Repeat against the installed DLL. A live click and return to the menu require a separate in-game check.
+
 Run `python -m pytest tests` for synthetic, redistributable regression fixtures covering CRC validation, map allowlists, preservation of originals, corruption rejection, content-addressed keys, library manifest preservation and safe installation/rollback. Generate real coverage with `coverage run --branch --source=bsmac_converter -m pytest tests` and `coverage report`.
 
 CI runs synthetic safety tests and schema/registry validation. It cannot reconstruct private game assets or the proprietary backend. Legacy integration, Metal compilation, managed-reference builds, runtime startup, shader appearance, audio reactivity and headset gameplay require the local environment. Record these separately; missing runtime evidence is not a pass.

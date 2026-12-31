@@ -20,6 +20,7 @@ The project extends a separately installed MoltenVR translator to handle legacy 
 - [Multiplayer Cosmetics](features-multiplayer-cosmetics.md)
 - [Physical Keyboard](features-physical-keyboard.md)
 - [Keyboard split, installation checks and rollback](reports/DESKTOP_MOD_UPDATE.md)
+- [Player Backup and Mod Settings OK](reports/MOD_SETTINGS_OK.md)
 - [Desktop keyboard shortcut checks and rollback](reports/DESKTOP_KEYBOARD_SHORTCUTS.md)
 - [BeatLeader replays](features-beatleader-replays.md)
 - [Testing and evidence](TESTING.md)
