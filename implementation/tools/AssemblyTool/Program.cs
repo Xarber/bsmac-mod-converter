@@ -329,6 +329,7 @@ if (args[0] == "ignorance-native-imports") {
         il.Append(il.Create(OpCodes.Ret));
     }
     if (asm.Name.Name == "NoodleExtensions") {
+        NoodleJumpDuration.Apply(asm);
         Replace("NoodleExtensions.HarmonyPatches.ObjectProcessing.ProcessNotesNoodleDataInTimeRow", "ProcessColorNotesInTimeRowTranspiler", "TimeRow", "_clampMethod");
         Replace("NoodleExtensions.Managers.FakePatchesManager", "BoundsNullCheckTranspiler", "Bounds", "_obstacleFakeCheck");
     } else if (asm.Name.Name == "Chroma") {
