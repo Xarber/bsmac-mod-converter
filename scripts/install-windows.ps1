@@ -2,8 +2,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$GameDirectory,
-    [ValidateSet('MultiplayerCosmetics','NativeAvatarRenderer','PlayerBackup')]
-    [string[]]$Mods = @('MultiplayerCosmetics','NativeAvatarRenderer','PlayerBackup'),
+    [ValidateSet('MultiplayerCosmetics','PhysicalKeyboard','NativeAvatarRenderer','PlayerBackup')]
+    [string[]]$Mods = @('MultiplayerCosmetics','PhysicalKeyboard','NativeAvatarRenderer','PlayerBackup'),
     [switch]$ReplaceExisting,
     [switch]$StageOnly
 )
@@ -26,9 +26,10 @@ function Assert-GameFile([string]$relative) {
 }
 Assert-GameFile 'Beat Saber.exe'
 Assert-GameFile 'Beat Saber_Data/Managed/IPA.Loader.dll'
-if ($mods -contains 'PlayerBackup' -or $mods -contains 'MultiplayerCosmetics') { Assert-GameFile 'Plugins/BSML.dll' }
+$usesHarmony = $mods -contains 'MultiplayerCosmetics' -or $mods -contains 'PhysicalKeyboard'
+if ($mods -contains 'PlayerBackup' -or $usesHarmony) { Assert-GameFile 'Plugins/BSML.dll' }
 if ($mods -contains 'NativeAvatarRenderer') { Assert-GameFile 'Plugins/SiraUtil.dll' }
-if ($mods -contains 'MultiplayerCosmetics') { Assert-GameFile 'Libs/0Harmony.dll' }
+if ($usesHarmony) { Assert-GameFile 'Libs/0Harmony.dll' }
 if ((Test-Path -LiteralPath $marker) -and (Get-Content -Raw -LiteralPath $marker).Trim() -ne '1.40.8') {
     throw 'This installer targets 1.40.8.'
 }

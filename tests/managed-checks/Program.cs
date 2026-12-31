@@ -138,17 +138,28 @@ public static class ManagedChecks {
             .ToDictionary(p => p.GetCustomAttribute<UIValueAttribute>().Name);
         var toggles = XDocument.Load("implementation/tools/MultiplayerCosmetics/Settings.bsml")
             .Descendants("toggle-setting").ToList();
-        Check(toggles.Count == 6 && toggles.All(t => (string)t.Attribute("apply-on-change") == "true"), "menu apply");
+        Check(toggles.Count == 5 && toggles.All(t => (string)t.Attribute("apply-on-change") == "true"), "menu apply");
         Check(toggles.Select(t => (string)t.Attribute("value")).Order().SequenceEqual(values.Keys.Order()), "bindings");
+        var keyboard = new PhysicalKeyboard.Plugin();
+        var binding = typeof(PhysicalKeyboard.Plugin).GetProperty("Enabled").GetCustomAttribute<UIValueAttribute>();
+        var single = XDocument.Load("implementation/tools/PhysicalKeyboard/Settings.bsml")
+            .Descendants("toggle-setting").Single();
+        Check((string)single.Attribute("apply-on-change") == "true" &&
+            (string)single.Attribute("value") == binding.Name && !values.ContainsKey(binding.Name),
+            "standalone keyboard binding");
         menu.Start();
-        Check(Plugin.Failure == null, "registered before menu ready");
+        keyboard.Start();
+        keyboard.Disable();
+        Check(Plugin.Failure == null && PhysicalKeyboard.Plugin.Failure == null, "registered before menu ready");
         var first = BSMLSettings.Instance = new BSMLSettings();
         MainMenuAwaiter.Ready.SetResult();
         Check(first.Menus.SetEquals(new[] {menu}), "missing initial menu");
+        keyboard.Start();
+        Check(first.Menus.SetEquals(new object[] {menu, keyboard}), "separate initial rows");
         var next = BSMLSettings.Instance = new BSMLSettings();
         SceneManager.Switch("MainMenu");
-        for (int i = 0; i < 100 && next.Menus.Count == 0; i++) await Task.Delay(10);
-        Check(first.Menus.Count == 0 && next.Menus.SetEquals(new[] {menu}), "menu recreation");
+        for (int i = 0; i < 100 && next.Menus.Count != 2; i++) await Task.Delay(10);
+        Check(first.Menus.Count == 0 && next.Menus.SetEquals(new object[] {menu, keyboard}), "menu recreation");
 
         var note = Obj.Registry<RemoteNote>.Active;
         var saber = Obj.Registry<RemoteVisual>.Active;
@@ -166,7 +177,7 @@ public static class ManagedChecks {
 
         for (int i = 0; i < 64; ++i) {
             menu.Cosmetics = (i & 16) != 0;
-            menu.DesktopTyping = (i & 32) != 0;
+            keyboard.Enabled = (i & 32) != 0;
             menu.Blocks = (i & 1) != 0;
             menu.Bombs = (i & 2) != 0;
             menu.Sabers = (i & 4) != 0;
@@ -175,11 +186,19 @@ public static class ManagedChecks {
             menu.Cosmetics = false;
             Check(Plugin.Options.Active() == 0, "master off");
             menu.Cosmetics = true;
-            Check((int)Plugin.Options.Active() == (i & 15) && menu.DesktopTyping == ((i & 32) != 0),
+            Check((int)Plugin.Options.Active() == (i & 15) && keyboard.Enabled == ((i & 32) != 0),
                 "master switch must preserve individual and keyboard preferences");
         }
         menu.Disable();
-        Check(next.Menus.Count == 0 && Plugin.Failure == null, "settings cleanup");
+        Check(next.Menus.SetEquals(new[] {keyboard}) && PhysicalKeyboard.Plugin.Running && keyboard.Enabled,
+              "keyboard must survive disabling cosmetics");
+        menu.Start();
+        keyboard.Disable();
+        Check(next.Menus.SetEquals(new[] {menu}) && Plugin.Running && menu.Cosmetics,
+              "cosmetics must survive disabling keyboard");
+        menu.Disable();
+        Check(next.Menus.Count == 0 && Plugin.Failure == null && PhysicalKeyboard.Plugin.Failure == null,
+              "settings cleanup");
     }
 
     public static async Task Main() {

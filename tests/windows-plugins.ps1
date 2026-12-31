@@ -6,8 +6,10 @@ $checks = @(
     'implementation/tools/NativeAvatarRenderer/AvatarPolicy.cs',
     'implementation/tools/MultiplayerCosmetics/Settings.cs',
     'implementation/tools/MultiplayerCosmetics/Preferences.cs',
-    'implementation/tools/MultiplayerCosmetics/DesktopKeyboard.cs',
-    'implementation/tools/MultiplayerCosmetics/KeyboardShortcuts.cs',
+    'implementation/tools/Shared/SettingsMenu.cs',
+    'implementation/tools/PhysicalKeyboard/Settings.cs',
+    'implementation/tools/PhysicalKeyboard/DesktopKeyboard.cs',
+    'implementation/tools/PhysicalKeyboard/KeyboardShortcuts.cs',
     'implementation/tools/VivifyMetalBridge/GeometryTopology.cs',
     'implementation/tools/VivifyMetalBridge/GeometryInputs.cs',
     'implementation/tools/VivifyMetalBridge/GeometryExpansion.cs',
@@ -55,7 +57,7 @@ namespace PlayerBackup {
     foreach ($file in 'Beat Saber.exe','Beat Saber_Data/Managed/IPA.Loader.dll','Plugins/BSML.dll','Plugins/SiraUtil.dll','Libs/0Harmony.dll') {
         [IO.File]::WriteAllText((Join-Path $game $file), 'fixture')
     }
-    $mods = @('NativeAvatarRenderer','MultiplayerCosmetics','PlayerBackup')
+    $mods = @('NativeAvatarRenderer','MultiplayerCosmetics','PhysicalKeyboard','PlayerBackup')
     $hashes = @{worker=@{}}
     $list = Join-Path $root 'scripts/windows-worker.json'
     Copy-Item -LiteralPath $list -Destination (Join-Path $test 'scripts')
@@ -72,7 +74,12 @@ namespace PlayerBackup {
         $hashes[$mod] = (Get-FileHash -LiteralPath $source).Hash
     }
     $hashes | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $test 'sha256.json')
-    & $install -GameDirectory $game -Mods $mods
+    & $install -GameDirectory $game -Mods PhysicalKeyboard
+    if ((Get-FileHash -LiteralPath (Join-Path $game 'Plugins/PhysicalKeyboard.dll')).Hash -ne $hashes.PhysicalKeyboard -or
+        (Test-Path -LiteralPath (Join-Path $game 'Plugins/MultiplayerCosmetics.dll'))) {
+        throw 'Physical Keyboard was not installed independently.'
+    }
+    & $install -GameDirectory $game -Mods NativeAvatarRenderer,MultiplayerCosmetics,PlayerBackup
     $python = Join-Path $env:LOCALAPPDATA 'Bsmac/player-sync/venv/Scripts/python.exe'
     & $python -I -X utf8 -c 'from bsmac_converter.player_backup import game_version; import sys, pathlib; assert game_version(pathlib.Path(sys.argv[1])) == sys.argv[2]' $game '1.40.8'
     if ($LASTEXITCODE -ne 0) { throw 'Installed worker version check failed.' }

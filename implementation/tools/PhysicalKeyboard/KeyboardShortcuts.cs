@@ -4,7 +4,7 @@ using System.Reflection;
 using UnityEngine;
 using UnityEngine.InputSystem.Controls;
 
-namespace MultiplayerCosmetics {
+namespace PhysicalKeyboard {
     public sealed partial class Plugin {
         static void InstallShortcutGuards() {
             // Patch the managed queries, never the native input stream. This keeps

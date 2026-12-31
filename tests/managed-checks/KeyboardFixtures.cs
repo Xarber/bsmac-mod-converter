@@ -2,7 +2,7 @@
 // In-memory keyboard, focus and control state. Never reads the host keyboard.
 using System;
 using System.Reflection;
-using MultiplayerCosmetics;
+using PhysicalKeyboard;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
@@ -78,8 +78,22 @@ namespace UnityEngine.InputSystem {
     }
 }
 
-namespace MultiplayerCosmetics {
+namespace PhysicalKeyboard {
     public sealed partial class Plugin {
+        static class Harmony { public static void UnpatchSelf() {} }
+        static readonly TestLog log = new();
+        sealed class TestLog {
+            public void Info(string text) {}
+            public void Warn(string text) => throw new Exception(text);
+        }
+        static readonly System.Collections.Generic.HashSet<MethodInfo> Patched = new();
+        internal static bool Running { get; private set; }
+        public static Exception Failure;
+        internal static void ReportOnce(string source, Exception error) => Failure = error;
+        public void Start() {
+            Running = true;
+            RegisterSettings();
+        }
         internal static object Property(object target, string name) => target.GetType().GetProperty(name)?.GetValue(target);
         static void PatchPostfix(MethodInfo method, string hook) {
             if (typeof(Plugin).GetMethod(hook, BindingFlags.NonPublic | BindingFlags.Static) == null)
@@ -242,15 +256,20 @@ static class KeyboardFixtures {
         Send(bridge, "Update");
         Check(Input.GetKeyDown(KeyCode.G) && search.Text == "RPG", "unfocused app");
         Application.isFocused = true;
-        plugin.DesktopTyping = false;
+        plugin.Enabled = false;
         Send(bridge, "Update");
         Check(Input.GetKeyDown(KeyCode.R) && search.Text == "RPG", "opt out");
-        plugin.DesktopTyping = true;
+        plugin.Enabled = true;
         search.enabled = false;
         Check(Input.GetKey(KeyCode.Tab), "inactive target");
         search.enabled = true;
         Application.platform = RuntimePlatform.WindowsPlayer;
         var keyboard = Keyboard.current = new Keyboard();
+        Send(bridge, "Update");
+        plugin.Enabled = false;
+        keyboard.Type('X');
+        Check(Input.GetKeyDown(KeyCode.R) && search.Text == "RPG", "instant release while typing");
+        plugin.Enabled = true;
         Send(bridge, "Update");
         keyboard.Type('!');
         var backspace = keyboard.backspaceKey;

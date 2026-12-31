@@ -11,7 +11,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "implementation/tools"
-MODS = ("MultiplayerCosmetics", "NativeAvatarRenderer", "PlayerBackup")
+MODS = ("MultiplayerCosmetics", "PhysicalKeyboard", "NativeAvatarRenderer", "PlayerBackup")
 
 
 def build(name, destination, resources):
@@ -29,7 +29,7 @@ def source_files():
         if Path(name).name != name or not name.endswith(".py"):
             raise ValueError("Invalid worker module name")
         files.append("implementation/python/bsmac_converter/" + name)
-    for project in (*MODS, "AssemblyTool"):
+    for project in (*MODS, "Shared", "AssemblyTool"):
         for path in sorted((TOOLS / project).iterdir()):
             if path.suffix in (".cs", ".csproj", ".bsml") or path.name == "manifest.json":
                 files.append(path.relative_to(ROOT).as_posix())

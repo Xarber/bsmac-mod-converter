@@ -1,0 +1,3 @@
+<vertical child-control-height="false">
+  <toggle-setting text="Enable physical keyboard" value="keyboard-enabled" apply-on-change="true" hover-hint="Type in text fields and pause keyboard shortcuts while editing." />
+</vertical>

@@ -33,11 +33,16 @@ namespace BeatSaberMarkupLanguage {
     namespace Settings {
         public class BSMLSettings {
             public static BSMLSettings Instance { get; set; }
-            public readonly HashSet<object> Menus = new();
-            public void RemoveSettingsMenu(object host) => Menus.Remove(host);
+            readonly HashSet<object> menus = new();
+            public HashSet<object> Menus { get { lock (menus) return new(menus); } }
+            public void RemoveSettingsMenu(object host) { lock (menus) menus.Remove(host); }
             public void AddSettingsMenu(string name, string file, object host) {
-                if (name != "Multiplayer Cosmetics" || file != "MultiplayerCosmetics.Settings.bsml" ||
-                    !Menus.Add(host)) throw new Exception("unexpected or repeated settings row");
+                bool keyboard = host is PhysicalKeyboard.Plugin;
+                if ((!keyboard && !(host is Plugin)) ||
+                    name != (keyboard ? "Physical Keyboard" : "Multiplayer Cosmetics") ||
+                    file != host.GetType().Namespace + ".Settings.bsml")
+                    throw new Exception("settings menu routed to the wrong plugin");
+                lock (menus) if (!menus.Add(host)) throw new Exception("repeated settings row");
             }
         }
     }

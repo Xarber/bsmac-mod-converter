@@ -5,7 +5,7 @@ using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 
-namespace MultiplayerCosmetics {
+namespace PhysicalKeyboard {
     public sealed class DesktopKeyboard : MonoBehaviour {
         static readonly List<DesktopKeyboard> Visible = new List<DesktopKeyboard>();
         internal Behaviour Keyboard;
@@ -18,6 +18,11 @@ namespace MultiplayerCosmetics {
         void OnDisable() {
             Visible.Remove(this);
             BindWindowsKeyboard(null);
+        }
+
+        internal static void ReleaseInput() {
+            foreach (var target in Visible)
+                if (target != null) target.BindWindowsKeyboard(null);
         }
 
         void BindWindowsKeyboard(UnityEngine.InputSystem.Keyboard keyboard) {
@@ -68,7 +73,7 @@ namespace MultiplayerCosmetics {
         // Tick can run before our Update, including on the first frame of a modal.
         static DesktopKeyboard Current {
             get {
-                if (Visible.Count == 0 || !Plugin.Running || !Plugin.Options.DesktopTyping || !Application.isFocused)
+                if (Visible.Count == 0 || !Plugin.Running || !Plugin.Options.Enabled || !Application.isFocused)
                     return null;
                 for (int i = Visible.Count - 1; i >= 0; --i) {
                     var target = Visible[i];

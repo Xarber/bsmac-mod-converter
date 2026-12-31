@@ -1,0 +1,10 @@
+{
+  "id": "BsmacPhysicalKeyboard",
+  "name": "Physical Keyboard",
+  "author": "Xarber",
+  "version": "1.0.0",
+  "gameVersion": "1.40.8",
+  "description": "Type in game text fields and pause keyboard shortcuts while editing.",
+  "loadBefore": ["BsmacMultiplayerCosmetics"],
+  "dependsOn": {"BSIPA": "^4.2.2", "BeatSaberMarkupLanguage": "^1.12.5"}
+}

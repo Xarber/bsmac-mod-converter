@@ -14,7 +14,6 @@ namespace MultiplayerCosmetics {
         public virtual bool Bombs { get; set; } = true;
         public virtual bool Sabers { get; set; } = true;
         public virtual bool Walls { get; set; } = true;
-        public virtual bool DesktopTyping { get; set; } = true;
 
         internal RemoteKind Active() => !Enabled ? RemoteKind.None :
             (Blocks ? RemoteKind.Blocks : 0) |
